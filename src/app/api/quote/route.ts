@@ -139,6 +139,7 @@ export async function POST(req: NextRequest) {
     let totalCents = 0;
     for (const item of items) {
       const qty = toQty(item.qty);
+      if (item.shotGlass) return bad("Shot glasses are not available right now. Remove them from your cart to check out.");
       const p: any = item.shotGlass ? await priceShotGlass(item) : item.collection ? await priceCollectionItem(item) : null;
       if (!qty || !p) return bad(`"${item.title}" is no longer available. Remove it from your cart and add it again.`);
       const next = { ...item, ...p, qty, price: p.priceCents / 100 };

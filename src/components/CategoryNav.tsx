@@ -36,7 +36,6 @@ export const CATEGORIES: Array<{
   { label: "Accessories", value: "Accessories",      subs: [] },
   { label: "Polos",       value: "Polos",            subs: [] },
   { label: "Knits",       value: "Knits & Layering", subs: [] },
-  { label: "Shot Glasses", value: "__shot_glasses__", subs: [], href: "/shot-glasses" },
 ];
 
 interface Props {
