@@ -19,10 +19,16 @@ export default function CartDrawer() {
     setErr("");
     setChecking(true);
     try {
-      const res = await fetch(BN_CHECKOUT_URL, {
+      const priced = await fetch("/api/quote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items }),
+      }).then(r => r.json());
+      if (priced.error) throw new Error(priced.error);
+      const res = await fetch(BN_CHECKOUT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: priced.items, quote: { exp: priced.exp, sig: priced.sig } }),
       });
       const json = await res.json();
       if (!res.ok || json.error) throw new Error(json.error || "Checkout failed.");

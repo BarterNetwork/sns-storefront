@@ -471,7 +471,7 @@ export default function DesignPage() {
     if (objs.length) { fc.remove(objs[objs.length - 1]); fc.renderAll(); }
   };
 
-  const handleCheckout = () => {
+  const handleCheckout = async () => {
     if (!style || !activeColor) return;
     if (totalQty === 0) { setCheckoutError("Please enter a quantity for at least one size."); return; }
     setCheckoutError("");
@@ -486,17 +486,29 @@ export default function DesignPage() {
       .filter(k => printLocations[k]).join(", ");
 
     const base = process.env.NEXT_PUBLIC_BARTER_NETWORK_URL || "https://barternetworkokc.com";
+    // The price comes from our server, signed, so it cannot be edited in the address bar
+    const quote = await fetch("/api/quote", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        custom: {
+          styleId: style.styleID,
+          color: activeColor.colorName,
+          zones: (Object.keys(printLocations) as (keyof typeof printLocations)[]).filter(k => printLocations[k]),
+          lines: sizes.map(s => ({ sku: s.sku, qty: sizeQtys[s.sku] ?? 0 })),
+        },
+      }),
+    }).then(r => r.json()).catch(() => ({ error: "Could not price your order. Please try again." }));
+    if (quote.error) { setCheckoutError(quote.error); return; }
+
     const params = new URLSearchParams({
-      title:       `${style.title || style.styleName} — Custom Design`,
-      brand:       style.brandName,
-      color:       activeColor.colorName,
-      size:        sizeSummary,
-      sku:         sizes.find(s => (sizeQtys[s.sku] ?? 0) > 0)?.sku || "",
-      price_cents:   String(Math.round(orderTotal * 100)),
-      style_id:      String(style.styleID),
-      image:         activeColor.frontImage || style.styleImage || "",
-      notes:         `Print: ${zones} | Sizes: ${sizeSummary}`,
-      payment_mode:  "half",
+      ...quote.order,
+      price_cents:  String(quote.totalCents),
+      image:        activeColor.frontImage || style.styleImage || "",
+      notes:        `Print: ${zones} | Sizes: ${sizeSummary}`,
+      payment_mode: "half",
+      exp:          String(quote.exp),
+      sig:          quote.sig || "",
     });
 
     window.location.href = `${base}/checkout/apparel?${params}`;
