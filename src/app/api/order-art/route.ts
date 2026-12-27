@@ -5,7 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase";
 // The bucket itself limits uploads to images up to 20 MB.
 const BUCKET = "order-artwork";
 const TYPES: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
-const LABELS = ["front-preview", "front-print", "back-preview", "back-print", "left-sleeve", "right-sleeve", "upload"];
+const LABELS = ["front-preview", "front-print", "back-preview", "back-print", "left-sleeve-preview", "left-sleeve-print", "right-sleeve-preview", "right-sleeve-print", "upload"];
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));

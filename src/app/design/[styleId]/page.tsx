@@ -12,7 +12,13 @@ interface Color { colorName: string; colorHex: string | null; swatchImage: strin
 interface Style { styleID: number; brandName: string; styleName: string; title: string; description: string | null; baseCategory: string | null; styleImage: string | null; }
 interface TemplateObject { text: string; fontSize: number; fontFamily: string; fill: string; left: number; top: number; fontWeight?: string; fontStyle?: string; charSpacing?: number; }
 interface Template { id: string; name: string; objects: TemplateObject[]; }
-type View = "front" | "back";
+type View = "front" | "back" | "left-sleeve" | "right-sleeve";
+const VIEWS: { id: View; label: string; location: "Front" | "Back" | "Left Sleeve" | "Right Sleeve" }[] = [
+  { id: "front",        label: "Front",    location: "Front" },
+  { id: "back",         label: "Back",     location: "Back" },
+  { id: "left-sleeve",  label: "L Sleeve", location: "Left Sleeve" },
+  { id: "right-sleeve", label: "R Sleeve", location: "Right Sleeve" },
+];
 type LeftTab = "gallery" | "text" | "images";
 
 // ── Static data ───────────────────────────────────────────────────────────────
@@ -206,7 +212,9 @@ export default function DesignPage() {
   const [activeColor, setActiveColor] = useState<Color | null>(null);
   const [sizeQtys,    setSizeQtys]    = useState<Record<string, number>>({});
   const [view,        setView]        = useState<View>("front");
-  const canvasStates = useRef<Record<string, string>>({ front: "", back: "" });
+  const canvasStates = useRef<Record<string, string>>({ front: "", back: "", "left-sleeve": "", "right-sleeve": "" });
+  const viewRef = useRef<View>("front");
+  const switchingRef = useRef(false);
   const [loading,     setLoading]     = useState(true);
   const [error,       setError]       = useState("");
 
@@ -214,7 +222,7 @@ export default function DesignPage() {
   const [leftTab,          setLeftTab]          = useState<LeftTab>("gallery");
   const [galleryCategory,  setGalleryCategory]  = useState("All");
   const [fontCategory,     setFontCategory]     = useState("All");
-  const [mobileTab,        setMobileTab]        = useState<"colors"|"gallery"|"text"|"areas"|"order">("colors");
+  const [mobileTab,        setMobileTab]        = useState<"colors"|"upload"|"text"|"gallery"|"order">("colors");
 
   // ── DB designs ──
   const [dbDesigns,        setDbDesigns]        = useState<Record<string, Record<string, { id: string; name: string; url: string }[]>>>({});
@@ -233,9 +241,7 @@ export default function DesignPage() {
   const [canvasReady,      setCanvasReady]      = useState(false);
   const [removingBg,       setRemovingBg]       = useState(false);
   const [checkoutError,    setCheckoutError]    = useState("");
-  // Sleeves have no on-screen canvas: the buyer uploads the picture to print
-  const [sleeveFiles,      setSleeveFiles]      = useState<Record<string, File | null>>({});
-  const [printLocations,   setPrintLocations]   = useState({ Front: true, Back: false, "Left Sleeve": false, "Right Sleeve": false });
+  const [printLocations,   setPrintLocations]   = useState({ Front: false, Back: false, "Left Sleeve": false, "Right Sleeve": false });
 
 
   // ── DOM refs ──
@@ -307,6 +313,14 @@ export default function DesignPage() {
         preserveObjectStacking: true,
       });
       fabricRef.current = fc;
+      // A side is charged for printing when there is something on it
+      const syncPrint = () => {
+        if (switchingRef.current) return;
+        const location = VIEWS.find(v => v.id === viewRef.current)!.location;
+        setPrintLocations(p => ({ ...p, [location]: fc.getObjects().length > 0 }));
+      };
+      fc.on("object:added", syncPrint);
+      fc.on("object:removed", syncPrint);
 
       // The canvas is always 500x500 inside; on small screens only its on-screen size shrinks
       const stage = mount.parentElement as HTMLElement;
@@ -340,7 +354,8 @@ export default function DesignPage() {
     const img = bgRef.current;
     if (!img) return;
     const colorImg = view === "back" ? activeColor?.backImage : activeColor?.frontImage;
-    const raw = colorImg || style?.styleImage || null;
+    // Sleeves are designed on a plain panel in the shirt color
+    const raw = view === "front" || view === "back" ? colorImg || style?.styleImage || null : null;
     if (raw) {
       const src = raw.includes("ssactivewear.com")
         ? `/api/proxy-image?url=${encodeURIComponent(raw)}`
@@ -460,17 +475,15 @@ export default function DesignPage() {
 
   const switchView = (newView: View) => {
     const fc = fabricRef.current;
-    if (!fc || newView === view) return;
-    // Save current view's canvas state
+    if (!fc || newView === view || switchingRef.current) return;
+    // Save this side's canvas, then load the other one
     canvasStates.current[view] = JSON.stringify(fc.toJSON());
-    // Clear canvas and restore new view's state
+    switchingRef.current = true;
+    viewRef.current = newView;
     fc.clear();
     const saved = canvasStates.current[newView];
-    if (saved) {
-      import("fabric").then(({ fabric }) => {
-        fc.loadFromJSON(saved, () => { fc.renderAll(); });
-      });
-    }
+    if (saved) fc.loadFromJSON(saved, () => { switchingRef.current = false; fc.renderAll(); });
+    else switchingRef.current = false;
     setView(newView);
     setSelectedObj(null);
   };
@@ -500,8 +513,6 @@ export default function DesignPage() {
       .map(s => `${s.sizeName}×${sizeQtys[s.sku]}`)
       .join(", ");
 
-    const zones = (Object.keys(printLocations) as (keyof typeof printLocations)[])
-      .filter(k => printLocations[k]).join(", ");
 
     const base = process.env.NEXT_PUBLIC_BARTER_NETWORK_URL || "https://barternetworkokc.com";
     // The price comes from our server, signed, so it cannot be edited in the address bar
@@ -511,27 +522,18 @@ export default function DesignPage() {
     fc.discardActiveObject();
     fc.renderAll();
     canvasStates.current[view] = JSON.stringify(fc.toJSON());
-    const read = (side: "front" | "back") => canvasStates.current[side] ? JSON.parse(canvasStates.current[side]) : null;
-    const sides = { front: read("front"), back: read("back") };
-    for (const [side, location] of [["front", "Front"], ["back", "Back"]] as const) {
-      const hasArt = !!sides[side]?.objects?.length;
-      if (printLocations[location] && !hasArt) { setCheckoutError(`Add your design to the ${side}, or untick ${location} under print locations.`); return; }
-      if (!printLocations[location] && hasArt) { setCheckoutError(`You have a design on the ${side}. Tick ${location} under print locations, or remove it.`); return; }
-    }
-    const sleeves: { label: "left-sleeve" | "right-sleeve"; file: File }[] = [];
-    for (const [location, label] of [["Left Sleeve", "left-sleeve"], ["Right Sleeve", "right-sleeve"]] as const) {
-      if (!printLocations[location]) continue;
-      const file = sleeveFiles[location];
-      if (!file) { setCheckoutError(`Upload the picture for the ${location.toLowerCase()}, or untick it.`); return; }
-      sleeves.push({ label, file });
-    }
+    const read = (side: View) => canvasStates.current[side] ? JSON.parse(canvasStates.current[side]) : null;
+    const sides = { front: read("front"), back: read("back"), "left-sleeve": read("left-sleeve"), "right-sleeve": read("right-sleeve") };
+    const printed = VIEWS.filter(v => sides[v.id]?.objects?.length).map(v => v.location);
+    if (printed.length === 0) { setCheckoutError("Add a design, text or picture to the shirt first."); return; }
     setCheckoutError("Saving your design…");
     let art: string[];
     try {
+      const hex = activeColor.colorHex || colorNameToHex(activeColor.colorName);
       art = await saveOrderArt(sides, {
         front: activeColor.frontImage || style.styleImage || null,
         back: activeColor.backImage || style.styleImage || null,
-      }, sleeves);
+      }, hex);
     } catch (e: any) {
       setCheckoutError(e?.message || "Could not save your design. Please try again.");
       return;
@@ -545,7 +547,7 @@ export default function DesignPage() {
         custom: {
           styleId: style.styleID,
           color: activeColor.colorName,
-          zones: (Object.keys(printLocations) as (keyof typeof printLocations)[]).filter(k => printLocations[k]),
+          zones: printed,
           lines: sizes.map(s => ({ sku: s.sku, qty: sizeQtys[s.sku] ?? 0 })),
         },
       }),
@@ -556,7 +558,7 @@ export default function DesignPage() {
       ...quote.order,
       price_cents:  String(quote.totalCents),
       image:        activeColor.frontImage || style.styleImage || "",
-      notes:        `Print: ${zones} | Sizes: ${sizeSummary}`,
+      notes:        `Print: ${printed.join(", ")} | Sizes: ${sizeSummary}`,
       payment_mode: "half",
       exp:          String(quote.exp),
       sig:          quote.sig || "",
@@ -568,17 +570,6 @@ export default function DesignPage() {
   };
 
   // ── Derived pricing ──
-  const sleeveInputs = (["Left Sleeve", "Right Sleeve"] as const)
-    .filter(loc => printLocations[loc])
-    .map(loc => (
-      <label key={loc} style={{ display: "block", fontSize: "0.75rem", color: "#999", margin: "0.5rem 0" }}>
-        Picture for the {loc.toLowerCase()} (PNG, JPG or WebP)
-        <input type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "block", marginTop: 4, maxWidth: "100%" }}
-          onChange={e => setSleeveFiles(f => ({ ...f, [loc]: e.target.files?.[0] ?? null }))} />
-        {sleeveFiles[loc] && <span style={{ color: "#e8c97e" }}>{sleeveFiles[loc]!.name}</span>}
-      </label>
-    ));
-
   const sizes         = activeColor?.sizes ?? [];
   const printFee      = (Object.keys(printLocations) as (keyof typeof printLocations)[]).reduce((sum, k) => sum + (printLocations[k] ? PRINT_PRICES[k] : 0), 0);
   const garmentPrice  = sizes[0]?.piecePrice ?? null;
@@ -810,13 +801,21 @@ export default function DesignPage() {
         {/* Canvas area */}
         <div className="canvas-wrap">
           <div className="view-toggle">
-            <button className={`view-btn ${view === "front" ? "active" : ""}`} onClick={() => switchView("front")}>Front</button>
-            <button className={`view-btn ${view === "back"  ? "active" : ""}`} onClick={() => switchView("back")}>Back</button>
+            {VIEWS.map(v => (
+              <button key={v.id} className={`view-btn ${view === v.id ? "active" : ""}`} onClick={() => switchView(v.id)}>
+                {v.label}{printLocations[v.location] ? " ✓" : ""}
+              </button>
+            ))}
           </div>
 
           {/* Stage: bg img always mounted, Fabric mount always mounted — no conditionals here */}
           <div className="canvas-stage">
             <img ref={bgRef} alt="" className="canvas-bg" src="" style={{ opacity: 0 }} />
+            {(view === "left-sleeve" || view === "right-sleeve") && (
+              <div className="sleeve-bg" style={{ background: activeColor?.colorHex || colorNameToHex(activeColor?.colorName || "") }}>
+                <span>{view === "left-sleeve" ? "Left" : "Right"} sleeve design</span>
+              </div>
+            )}
             <div ref={mountRef} className="canvas-mount" />
           </div>
 
@@ -846,18 +845,6 @@ export default function DesignPage() {
             </div>
           </div>
 
-          <div className="tool-section">
-            <p className="tool-label">Print Locations</p>
-            {(Object.keys(PRINT_PRICES) as (keyof typeof PRINT_PRICES)[]).map(loc => (
-              <label key={loc} className="zone-row">
-                <input type="checkbox" checked={printLocations[loc]}
-                  onChange={e => setPrintLocations(p => ({ ...p, [loc]: e.target.checked }))} />
-                <span>{loc}</span>
-                <span className="zone-price">+${PRINT_PRICES[loc]}</span>
-              </label>
-            ))}
-            {sleeveInputs}
-          </div>
 
           <div className="tool-section">
             <p className="tool-label">Sizes &amp; Quantities</p>
@@ -920,10 +907,6 @@ export default function DesignPage() {
           })();
           return <>
             <div className="m-selects">
-              <label className="btn-gold" style={{ textAlign: "center", cursor: "pointer" }}>
-                Upload my own picture
-                <input type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "none" }} onChange={handleUpload} />
-              </label>
               <select className="m-select" value={galleryCategory} onChange={e => { const v = e.target.value; setGalleryCategory(v); setGallerySubcat("All"); if (v && !v.startsWith("tpl-") && v !== "All") loadCategory(v); }}>
                 <option value="All">— Choose a Category —</option>
                 {dbCategories.length > 0 && <optgroup label="My Designs">{dbCategories.map(c => <option key={c} value={c}>{c}</option>)}</optgroup>}
@@ -956,6 +939,17 @@ export default function DesignPage() {
             )}
           </>;
         })()}
+
+        {mobileTab === "upload" && (
+          <div className="m-text-panel">
+            <label className="btn-gold" style={{ textAlign: "center", cursor: "pointer" }}>
+              Choose a picture
+              <input type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "none" }} onChange={handleUpload} />
+            </label>
+            <button className="btn-outline" onClick={removeBg} disabled={removingBg}>{removingBg ? "Removing…" : "✂ Remove background"}</button>
+            <p className="m-hint">Add a logo or photo, then drag it and pull a corner to resize.</p>
+          </div>
+        )}
 
         {mobileTab === "text" && (
           <div className="m-text-panel">
@@ -990,22 +984,6 @@ export default function DesignPage() {
                   {validSwatch(c.swatchImage) && <img src={validSwatch(c.swatchImage)!} alt={c.colorName} className="swatch-img" onError={e => { e.currentTarget.style.display = "none"; }} />}
                 </button>
               ))}
-            </div>
-          </div>
-        )}
-
-        {mobileTab === "areas" && (
-          <div className="m-colors-panel">
-            <p className="tool-label" style={{padding:"0.75rem 0.75rem 0.25rem"}}>Where should we print?</p>
-            <p className="m-hint" style={{padding:"0 0.75rem 0.5rem"}}>Design the front and back with the buttons above the shirt. For a sleeve, tick it and upload the picture.</p>
-            <div style={{padding:"0 0.75rem"}}>
-              {(Object.keys(PRINT_PRICES) as (keyof typeof PRINT_PRICES)[]).map(loc => (
-                <label key={loc} className="zone-row">
-                  <input type="checkbox" checked={printLocations[loc]} onChange={e => setPrintLocations(p => ({ ...p, [loc]: e.target.checked }))} />
-                  <span>{loc}</span><span className="zone-price">+${PRINT_PRICES[loc]}</span>
-                </label>
-              ))}
-              {sleeveInputs}
             </div>
           </div>
         )}
@@ -1057,16 +1035,17 @@ export default function DesignPage() {
       <div className="mobile-tabbar">
         {([
           { id: "colors",  label: "Shirt Color", icon: "●" },
-          { id: "gallery", label: "Designs", icon: "🖼" },
+          { id: "upload",  label: "Upload",  icon: "⬆" },
           { id: "text",    label: "Text",    icon: "T" },
-          { id: "areas",   label: "Sleeves/Back", icon: "👕" },
-          { id: "order",   label: "Order",   icon: "✓" },
+          { id: "gallery", label: "Designs", icon: "🖼" },
         ] as const).map(t => (
           <button key={t.id} className={`m-tab ${mobileTab === t.id ? "active" : ""}`} onClick={() => setMobileTab(t.id)}>
             <span className="m-tab-icon">{t.icon}</span>
             <span className="m-tab-label">{t.label}</span>
           </button>
         ))}
+        {/* First press shows sizes; with a quantity entered it goes to checkout */}
+        <button className="m-buy" onClick={() => mobileTab === "order" ? handleCheckout() : setMobileTab("order")}>Buy Now</button>
       </div>
 
       <style jsx>{`
@@ -1150,6 +1129,8 @@ export default function DesignPage() {
         .canvas-stage { position: relative; width: 500px; height: 500px; }
         .canvas-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; transition: opacity 0.2s; }
         .canvas-mount { position: absolute; inset: 0; }
+        .sleeve-bg { position: absolute; inset: 12%; border-radius: 12px; border: 2px dashed #8888; display: flex; align-items: flex-end; justify-content: center; }
+        .sleeve-bg span { margin-bottom: 0.5rem; padding: 0.2rem 0.6rem; border-radius: 999px; background: #000a; color: #fff; font-size: 0.72rem; }
         .canvas-spinner { position: absolute; bottom: 1rem; color: #555; font-size: 0.8rem; }
 
         /* Right panel */
@@ -1228,6 +1209,7 @@ export default function DesignPage() {
 
           /* Mobile tab bar — sticky at bottom */
           .mobile-tabbar { display: flex; flex-shrink: 0; height: 56px; background: #0d0d0d; border-top: 1px solid #1a1a1a; }
+          .m-buy { align-self: center; margin: 0 0.4rem; padding: 0.65rem 0.8rem; border: none; border-radius: 8px; background: #e8c97e; color: #0a0a0a; font-weight: 800; font-size: 0.8rem; font-family: inherit; white-space: nowrap; }
           .m-tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem; background: transparent; border: none; cursor: pointer; color: #555; transition: color 0.15s; font-family: inherit; padding: 0; }
           .m-tab.active { color: #e8c97e; }
           .m-tab-icon { font-size: 1.1rem; line-height: 1; }

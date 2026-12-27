@@ -1,5 +1,5 @@
 // Saves what the buyer designed so the printer gets it with the order.
-type Side = "front" | "back";
+type Side = "front" | "back" | "left-sleeve" | "right-sleeve";
 
 async function upload(dataUrl: string, label: string): Promise<string> {
   const blob = await (await fetch(dataUrl)).blob();
@@ -25,15 +25,15 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /** The shirt photo with the artwork on it, so the placement is clear. */
-async function preview(photo: string | null, art: string): Promise<string> {
+async function preview(photo: string | null, art: string, fill: string): Promise<string> {
   const size = 1000;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = fill;
   ctx.fillRect(0, 0, size, size);
   if (photo) {
-    const img = await loadImage(photo.includes("ssactivewear.com") ? `/api/proxy-image?url=${encodeURIComponent(photo)}` : photo);
+    const img = await loadImage(/ssactivewear\.com|sanmar\.com/.test(photo) ? `/api/proxy-image?url=${encodeURIComponent(photo)}` : photo);
     const k = Math.min(size / img.width, size / img.height);
     ctx.drawImage(img, (size - img.width * k) / 2, (size - img.height * k) / 2, img.width * k, img.height * k);
   }
@@ -47,15 +47,15 @@ async function preview(photo: string | null, art: string): Promise<string> {
  */
 export async function saveOrderArt(
   sides: Record<Side, any | null>,
-  photos: Record<Side, string | null>,
-  sleeves: { label: "left-sleeve" | "right-sleeve"; file: File }[] = [],
+  photos: { front: string | null; back: string | null },
+  shirtColor: string,
 ): Promise<string[]> {
   const { fabric } = await import("fabric");
   const links: string[] = [];
   const originals = new Set<string>();
   const galleryArt = new Set<string>();
 
-  for (const side of ["front", "back"] as Side[]) {
+  for (const side of ["front", "back", "left-sleeve", "right-sleeve"] as Side[]) {
     const json = sides[side];
     if (!json?.objects?.length) continue;
     const canvas = new (fabric as any).StaticCanvas(document.createElement("canvas"), { width: 500, height: 500 });
@@ -74,7 +74,8 @@ export async function saveOrderArt(
     const print = canvas.toDataURL({ format: "png", left, top, width, height, multiplier: 4000 / Math.max(width, height) });
     canvas.dispose();
 
-    links.push(await upload(await preview(photos[side], full), `${side}-preview`));
+    const photo = side === "front" || side === "back" ? photos[side] : null;
+    links.push(await upload(await preview(photo, full, photo ? "#fff" : shirtColor), `${side}-preview`));
     links.push(await upload(print, `${side}-print`));
     for (const o of json.objects) {
       if (typeof o.src !== "string") continue;
@@ -85,9 +86,5 @@ export async function saveOrderArt(
   for (const src of originals) links.push(await upload(src, "upload"));
   // Gallery art is also in our own gallery, so a failed copy does not block the order
   for (const src of galleryArt) await upload(src, "upload").then((u) => links.push(u)).catch(() => {});
-  for (const s of sleeves) {
-    const url = URL.createObjectURL(s.file);
-    try { links.push(await upload(url, s.label)); } finally { URL.revokeObjectURL(url); }
-  }
   return links;
 }

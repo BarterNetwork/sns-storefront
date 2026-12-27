@@ -30,6 +30,10 @@ export function cleanTitle(s: string | null): string | null {
  * Style info + all active SKUs grouped by color, with customer pricing.
  * Returns null when the style doesn't exist.
  */
+const SIZES = ["NB", "3M", "6M", "12M", "18M", "24M", "2T", "3T", "4T", "5T", "YXS", "YS", "YM", "YL", "YXL", "XXS", "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL", "6XL", "7XL", "8XL"];
+// Sizes not in the list (waist, bottle sizes) keep their supplier order
+const sizeRank = (name: string) => { const i = SIZES.indexOf(String(name).toUpperCase()); return i < 0 ? SIZES.length : i; };
+
 export async function getStyleDetail(styleId: number): Promise<{ style: any; colors: StyleColor[]; skuCount: number } | null> {
   const { data: style, error: styleErr } = await supabase
     .from("styles")
@@ -91,5 +95,7 @@ export async function getStyleDetail(styleId: number): Promise<{ style: any; col
     });
   }
 
+  // Supplier size order is unreliable (SanMar), so sort by the usual sizes first
+  Object.values(colorMap).forEach((c) => c.sizes.sort((a, b) => sizeRank(a.sizeName) - sizeRank(b.sizeName)));
   return { style, colors: Object.values(colorMap), skuCount: skus?.length || 0 };
 }
