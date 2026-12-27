@@ -802,6 +802,9 @@ export default function DesignPage() {
 
         {/* Canvas area */}
         <div className="canvas-wrap">
+          {selectedObj && (
+            <button className="m-delete" onClick={deleteSelected}>✕ Delete</button>
+          )}
           <div className="view-toggle">
             {VIEWS.map(v => (
               <button key={v.id} className={`view-btn ${view === v.id ? "active" : ""}`} onClick={() => switchView(v.id)}>
@@ -1186,6 +1189,7 @@ export default function DesignPage() {
         .btn-ghost:hover { border-color: #888; color: #ccc; }
         .btn-danger { padding: 0.3rem 0.6rem; border: 1px solid #c87e7e44; background: transparent; color: #c87e7e; border-radius: 6px; font-size: 0.72rem; cursor: pointer; font-family: inherit; transition: all 0.15s; }
         .btn-danger:hover { background: #c87e7e18; }
+        .m-delete { display: none; }
 
         .hint { font-size: 0.7rem; color: #555; margin: 0.35rem 0 0; }
         .err  { font-size: 0.72rem; color: #c87e7e; margin: 0.35rem 0 0; }
@@ -1220,6 +1224,7 @@ export default function DesignPage() {
           .tab-upload .mobile-panel { flex: 0 0 auto; }
           .header { padding: 0.5rem 1rem; }
           .header-actions { display: none; }
+          .m-delete { display: block; position: absolute; right: 0.6rem; bottom: 0.6rem; z-index: 20; padding: 0.55rem 0.9rem; border: 0; border-radius: 999px; background: #b3261e; color: #fff; font-family: inherit; font-size: 0.85rem; font-weight: 700; box-shadow: 0 2px 8px #0006; }
           .header-title { font-size: 0.85rem; }
 
           /* Mobile panel — scrollable content area */
