@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import { saveOrderArt } from "@/lib/order-art";
 import { useParams, useRouter } from "next/navigation";
 import { PRINT_PRICES } from "@/lib/pricing";
 
@@ -487,6 +488,32 @@ export default function DesignPage() {
 
     const base = process.env.NEXT_PUBLIC_BARTER_NETWORK_URL || "https://barternetworkokc.com";
     // The price comes from our server, signed, so it cannot be edited in the address bar
+    // Save the artwork first: the printer needs it with the order
+    const fc = fabricRef.current;
+    if (!fc) return;
+    fc.discardActiveObject();
+    fc.renderAll();
+    canvasStates.current[view] = JSON.stringify(fc.toJSON());
+    const read = (side: "front" | "back") => canvasStates.current[side] ? JSON.parse(canvasStates.current[side]) : null;
+    const sides = { front: read("front"), back: read("back") };
+    for (const [side, location] of [["front", "Front"], ["back", "Back"]] as const) {
+      const hasArt = !!sides[side]?.objects?.length;
+      if (printLocations[location] && !hasArt) { setCheckoutError(`Add your design to the ${side}, or untick ${location} under print locations.`); return; }
+      if (!printLocations[location] && hasArt) { setCheckoutError(`You have a design on the ${side}. Tick ${location} under print locations, or remove it.`); return; }
+    }
+    setCheckoutError("Saving your design…");
+    let art: string[];
+    try {
+      art = await saveOrderArt(sides, {
+        front: activeColor.frontImage || style.styleImage || null,
+        back: activeColor.backImage || style.styleImage || null,
+      });
+    } catch (e: any) {
+      setCheckoutError(e?.message || "Could not save your design. Please try again.");
+      return;
+    }
+    setCheckoutError("");
+
     const quote = await fetch("/api/quote", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -510,6 +537,8 @@ export default function DesignPage() {
       exp:          String(quote.exp),
       sig:          quote.sig || "",
     });
+
+    art.forEach((url) => params.append("art", url));
 
     window.location.href = `${base}/checkout/apparel?${params}`;
   };
