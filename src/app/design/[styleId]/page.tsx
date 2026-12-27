@@ -812,10 +812,9 @@ export default function DesignPage() {
                 {removingBg ? "Removing…" : "✂ Remove background"}
               </button>
               {bgNote && <p className="m-hint">{bgNote}</p>}
-              <label className="bg-help">
-                <input type="checkbox" checked={ownerRemovesBg} onChange={(e) => setOwnerRemovesBg(e.target.checked)} />
-                Please remove the background for me before printing
-              </label>
+              <button type="button" className={`btn-outline bg-ask ${ownerRemovesBg ? "on" : ""}`} aria-pressed={ownerRemovesBg} onClick={() => setOwnerRemovesBg(v => !v)}>
+                {ownerRemovesBg ? "✓ We'll remove the background before printing" : "Ask us to remove the background"}
+              </button>
               <p className="hint" style={{ marginTop: "1rem" }}>Tip: PNG files with transparent backgrounds work best.</p>
             </div>
           )}
@@ -910,6 +909,9 @@ export default function DesignPage() {
           )}
 
           <div className="tool-section">
+            <button type="button" className={`btn-outline bg-ask ${ownerRemovesBg ? "on" : ""}`} aria-pressed={ownerRemovesBg} onClick={() => setOwnerRemovesBg(v => !v)}>
+              {ownerRemovesBg ? "✓ We'll remove the background before printing" : "Ask us to remove the background"}
+            </button>
             <button className="btn-gold w-full" onClick={handleCheckout}>
               Checkout →
             </button>
@@ -976,10 +978,9 @@ export default function DesignPage() {
             </label>
             <button className="btn-outline" onClick={removeBg} disabled={removingBg}>{removingBg ? "Removing…" : "✂ Remove background"}</button>
             {bgNote && <p className="m-hint">{bgNote}</p>}
-            <label className="bg-help">
-              <input type="checkbox" checked={ownerRemovesBg} onChange={(e) => setOwnerRemovesBg(e.target.checked)} />
-              Please remove the background for me before printing
-            </label>
+            <button type="button" className={`btn-outline bg-ask ${ownerRemovesBg ? "on" : ""}`} aria-pressed={ownerRemovesBg} onClick={() => setOwnerRemovesBg(v => !v)}>
+              {ownerRemovesBg ? "✓ We'll remove the background before printing" : "Ask us to remove the background"}
+            </button>
             <p className="m-hint">Add a logo or photo, then drag it and pull a corner to resize.</p>
           </div>
         )}
@@ -1056,6 +1057,9 @@ export default function DesignPage() {
             )}
 
             <div style={{padding:"0 0.75rem"}}>
+              <button type="button" className={`btn-outline bg-ask ${ownerRemovesBg ? "on" : ""}`} aria-pressed={ownerRemovesBg} onClick={() => setOwnerRemovesBg(v => !v)}>
+                {ownerRemovesBg ? "✓ We'll remove the background before printing" : "Ask us to remove the background"}
+              </button>
               <button className="btn-gold w-full" onClick={handleCheckout}>
                 Checkout →
               </button>
@@ -1216,7 +1220,8 @@ export default function DesignPage() {
         .btn-danger { padding: 0.3rem 0.6rem; border: 1px solid #c87e7e44; background: transparent; color: #c87e7e; border-radius: 6px; font-size: 0.72rem; cursor: pointer; font-family: inherit; transition: all 0.15s; }
         .btn-danger:hover { background: #c87e7e18; }
         .m-delete { display: none; }
-        .bg-help { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 0.82rem; margin-top: 0.6rem; cursor: pointer; }
+        .bg-ask { width: 100%; margin: 0.5rem 0; }
+        .bg-ask.on { background: #e8c97e; border-color: #e8c97e; color: #0a0a0a; font-weight: 700; }
 
         .hint { font-size: 0.7rem; color: #555; margin: 0.35rem 0 0; }
         .err  { font-size: 0.72rem; color: #c87e7e; margin: 0.35rem 0 0; }
