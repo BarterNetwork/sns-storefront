@@ -460,8 +460,10 @@ export default function DesignPage() {
 
   const removeBg = async () => {
     const fc = fabricRef.current;
-    const obj = fc?.getActiveObject();
-    if (!obj || obj.type !== "image") { setBgNote("Tap your picture first, then press Remove background."); return; }
+    // The selected picture, or else the newest one on this side
+    const active = fc?.getActiveObject();
+    const obj = active?.type === "image" ? active : fc?.getObjects().filter((o: any) => o.type === "image").pop();
+    if (!obj) { setBgNote("Add a picture first, then press Remove background."); return; }
     setRemovingBg(true);
     setBgNote("");
     await new Promise((r) => setTimeout(r, 30)); // let "Removing…" appear
@@ -806,11 +808,9 @@ export default function DesignPage() {
               <p className="hint" style={{ marginBottom: "0.75rem" }}>Upload a logo, photo, or graphic to place on the shirt.</p>
               <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={handleUpload} />
               <button className="btn-outline" onClick={() => fileRef.current?.click()}>📁 Choose file</button>
-              {selectedObj?.type === "image" && (
-                <button className="btn-outline" onClick={removeBg} disabled={removingBg} style={{ marginTop: "0.5rem" }}>
-                  {removingBg ? "Removing…" : "✂ Remove background"}
-                </button>
-              )}
+              <button className="btn-outline" onClick={removeBg} disabled={removingBg} style={{ marginTop: "0.5rem" }}>
+                {removingBg ? "Removing…" : "✂ Remove background"}
+              </button>
               {bgNote && <p className="m-hint">{bgNote}</p>}
               <label className="bg-help">
                 <input type="checkbox" checked={ownerRemovesBg} onChange={(e) => setOwnerRemovesBg(e.target.checked)} />
