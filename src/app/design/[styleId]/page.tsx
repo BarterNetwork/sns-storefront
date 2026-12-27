@@ -328,6 +328,7 @@ export default function DesignPage() {
         const size = stage.clientWidth;
         if (!size || fabricRef.current !== fc) return;
         fc.setDimensions({ width: `${size}px`, height: `${size}px` }, { cssOnly: true });
+        fc.requestRenderAll(); // resizing blanks the drawing surface, so draw it again
         fc.calcOffset();
       };
       fit();
