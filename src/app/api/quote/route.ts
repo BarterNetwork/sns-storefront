@@ -101,8 +101,9 @@ export async function POST(req: NextRequest) {
       if (!detail) return bad("That item is no longer available.");
       const color = detail.colors.find((x) => x.colorName === c.color);
       if (!color) return bad("That color is no longer available.");
-      const zones: PrintLocation[] = (Array.isArray(c.zones) ? c.zones : []).filter((z: string) => z in PRINT_PRICES);
-      if (zones.length === 0) return bad("Choose at least one print location.");
+      const blank = c.blank === true; // from the product page: no printing
+      const zones: PrintLocation[] = blank ? [] : (Array.isArray(c.zones) ? c.zones : []).filter((z: string) => z in PRINT_PRICES);
+      if (!blank && zones.length === 0) return bad("Choose at least one print location.");
       const printFee = zones.reduce((sum, z) => sum + PRINT_PRICES[z], 0);
 
       let totalCents = 0;
@@ -117,11 +118,11 @@ export async function POST(req: NextRequest) {
       if (totalCents <= 0) return bad("Please enter a quantity for at least one size.");
 
       const order = {
-        title: `${detail.style.title || detail.style.styleName} — Custom Design`,
+        title: `${detail.style.title || detail.style.styleName}${blank ? "" : " — Custom Design"}`,
         brand: detail.style.brandName ?? "",
         color: color.colorName,
         // the print locations travel with the order so the printer sees what was paid for
-        size: `${picked.map((p) => `${p.sizeName}×${p.qty}`).join(", ")} (Print: ${zones.join(", ")})`,
+        size: `${picked.map((p) => `${p.sizeName}×${p.qty}`).join(", ")}${blank ? "" : ` (Print: ${zones.join(", ")})`}`,
         sku: picked[0].sku,
         style_id: String(detail.style.styleID),
       };

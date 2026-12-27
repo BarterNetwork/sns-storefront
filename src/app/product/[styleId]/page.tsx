@@ -184,32 +184,34 @@ export default function ProductDetailPage() {
   const price = activeSize?.piecePrice ?? activeColor?.sizes[0]?.piecePrice ?? null;
   const inStock = activeSize ? activeSize.qtyTotal > 0 : (activeColor?.sizes.some(s => s.qtyTotal > 0) ?? false);
 
-  const handleBuy = () => {
+  const handleBuy = async () => {
     const sizes = activeColor?.sizes ?? [];
     const totalQty = sizes.reduce((sum, s) => sum + (sizeQtys[s.sku] ?? 0), 0);
     if (totalQty === 0) { setBuyError("Please enter a quantity for at least one size."); return; }
 
-    const orderTotal = sizes.reduce((sum, s) => {
-      const q = sizeQtys[s.sku] ?? 0;
-      return q > 0 ? sum + s.piecePrice * q : sum;
-    }, 0);
-    const sizeSummary = sizes
-      .filter(s => (sizeQtys[s.sku] ?? 0) > 0)
-      .map(s => `${s.sizeName}×${sizeQtys[s.sku]}`)
-      .join(", ");
-    const firstSku = sizes.find(s => (sizeQtys[s.sku] ?? 0) > 0)?.sku || "";
+    // The price comes from our server, signed, so checkout can trust it
+    const quote = await fetch("/api/quote", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        custom: {
+          blank: true,
+          styleId: style?.styleID,
+          color: activeColor?.colorName,
+          lines: sizes.map(s => ({ sku: s.sku, qty: sizeQtys[s.sku] ?? 0 })),
+        },
+      }),
+    }).then(r => r.json()).catch(() => ({ error: "Could not price your order. Please try again." }));
+    if (quote.error) { setBuyError(quote.error); return; }
 
     const base = process.env.NEXT_PUBLIC_BARTER_NETWORK_URL || "https://barternetworkokc.com";
     const params = new URLSearchParams({
-      title:       style?.title || style?.styleName || "Apparel Order",
-      brand:       style?.brandName || "",
-      color:       activeColor?.colorName || "",
-      size:        sizeSummary,
-      sku:         firstSku,
-      price_cents:   String(Math.round(orderTotal * 100)),
-      style_id:      String(style?.styleID || ""),
-      image:         activeColor?.frontImage || style?.styleImage || "",
-      payment_mode:  "full",
+      ...quote.order,
+      price_cents:  String(quote.totalCents),
+      image:        activeColor?.frontImage || style?.styleImage || "",
+      payment_mode: "full",
+      exp:          String(quote.exp),
+      sig:          quote.sig || "",
     });
 
     window.location.href = `${base}/checkout/apparel?${params}`;
