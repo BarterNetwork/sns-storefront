@@ -242,6 +242,8 @@ export default function DesignPage() {
   const [canvasReady,      setCanvasReady]      = useState(false);
   const [removingBg,       setRemovingBg]       = useState(false);
   const [bgNote,           setBgNote]           = useState("");
+  const originals = useRef(new Map<string, string>()); // cut-out picture → the picture it came from
+  const [canUndoBg,        setCanUndoBg]        = useState(false);
   const [ownerRemovesBg,   setOwnerRemovesBg]   = useState(false);
   const [checkoutError,    setCheckoutError]    = useState("");
   const [printLocations,   setPrintLocations]   = useState({ Front: false, Back: false, "Left Sleeve": false, "Right Sleeve": false });
@@ -485,11 +487,32 @@ export default function DesignPage() {
         fc.add(ni);
         fc.setActiveObject(ni);
         fc.renderAll();
+        originals.current.set(ni.getSrc(), obj.getSrc());
+        setCanUndoBg(true);
         setBgNote("Background removed. If it doesn't look right, check the box below.");
       });
     } catch {
       setBgNote(failed);
     } finally { setRemovingBg(false); }
+  };
+
+  // Puts the picture back the way it was, keeping where it was moved to
+  const undoRemoveBg = async () => {
+    const fc = fabricRef.current;
+    if (!fc) return;
+    const cutOut = (o: any) => o?.type === "image" && originals.current.has(o.getSrc());
+    const active = fc.getActiveObject();
+    const obj = cutOut(active) ? active : fc.getObjects().filter(cutOut).pop();
+    if (!obj) { setBgNote("No removed background on this side to undo."); return; }
+    const { fabric } = await import("fabric");
+    fabric.Image.fromURL(originals.current.get(obj.getSrc())!, (ni: any) => {
+      ni.set({ left: obj.left, top: obj.top, scaleX: obj.scaleX, scaleY: obj.scaleY, angle: obj.angle, originX: obj.originX, originY: obj.originY });
+      fc.remove(obj);
+      fc.add(ni);
+      fc.setActiveObject(ni);
+      fc.renderAll();
+      setBgNote("Original picture restored.");
+    }, { crossOrigin: "anonymous" });
   };
 
   const switchView = (newView: View) => {
@@ -811,6 +834,7 @@ export default function DesignPage() {
               <button className="btn-outline" onClick={removeBg} disabled={removingBg} style={{ marginTop: "0.5rem" }}>
                 {removingBg ? "Removing…" : "✂ Remove background"}
               </button>
+              {canUndoBg && <button className="btn-outline" onClick={undoRemoveBg}>↺ Undo background removal</button>}
               {bgNote && <p className="m-hint">{bgNote}</p>}
               <button type="button" className={`btn-outline bg-ask ${ownerRemovesBg ? "on" : ""}`} aria-pressed={ownerRemovesBg} onClick={() => setOwnerRemovesBg(v => !v)}>
                 {ownerRemovesBg ? "✓ We'll remove the background before printing" : "Ask us to remove the background"}
@@ -977,6 +1001,7 @@ export default function DesignPage() {
               <input type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "none" }} onChange={handleUpload} />
             </label>
             <button className="btn-outline" onClick={removeBg} disabled={removingBg}>{removingBg ? "Removing…" : "✂ Remove background"}</button>
+            {canUndoBg && <button className="btn-outline" onClick={undoRemoveBg}>↺ Undo background removal</button>}
             {bgNote && <p className="m-hint">{bgNote}</p>}
             <button type="button" className={`btn-outline bg-ask ${ownerRemovesBg ? "on" : ""}`} aria-pressed={ownerRemovesBg} onClick={() => setOwnerRemovesBg(v => !v)}>
               {ownerRemovesBg ? "✓ We'll remove the background before printing" : "Ask us to remove the background"}
