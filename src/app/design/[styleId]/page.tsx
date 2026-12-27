@@ -1116,7 +1116,7 @@ export default function DesignPage() {
         .fmt-btn:hover, .fmt-btn.active { border-color: #e8c97e; color: #e8c97e; background: #e8c97e18; }
         .color-picker { width: 32px; height: 32px; border: 1px solid #2a2a2a; border-radius: 5px; padding: 2px; background: transparent; cursor: pointer; }
         .font-list { display: flex; flex-direction: column; gap: 0.3rem; max-height: 260px; overflow-y: auto; margin-top: 0.5rem; }
-        .font-opt { padding: 0.45rem 0.6rem; border: 1px solid transparent; background: transparent; color: #ccc; font-size: 1rem; text-align: left; cursor: pointer; border-radius: 6px; transition: all 0.15s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .font-opt { flex-shrink: 0; padding: 0.45rem 0.6rem; border: 1px solid transparent; background: transparent; color: #ccc; font-size: 1rem; text-align: left; cursor: pointer; border-radius: 6px; transition: all 0.15s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .font-opt:hover { background: #1a1a1a; border-color: #2a2a2a; }
         .font-opt.active { border-color: #e8c97e55; background: #e8c97e12; color: #e8c97e; }
 
