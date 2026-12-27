@@ -28,7 +28,7 @@ export default function CartDrawer() {
       const res = await fetch(BN_CHECKOUT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: priced.items, quote: { exp: priced.exp, sig: priced.sig } }),
+        body: JSON.stringify({ items: priced.items, quote: { exp: priced.exp, sig: priced.sig, weight: priced.weight } }),
       });
       const json = await res.json();
       if (!res.ok || json.error) throw new Error(json.error || "Checkout failed.");

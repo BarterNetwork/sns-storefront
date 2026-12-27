@@ -9,9 +9,9 @@ export interface SignedLine {
   fields: string[]; // what the customer is buying, so it cannot be swapped either
 }
 
-export function signOrder(kind: "cart" | "custom", exp: number, totalCents: number, lines: SignedLine[]): string | null {
+export function signOrder(kind: "cart" | "custom", exp: number, totalCents: number, lines: SignedLine[], weight?: string): string | null {
   const secret = process.env.ORDER_SIGNING_SECRET;
   if (!secret) return null;
   const body = lines.map((l) => JSON.stringify([l.sku, l.qty, l.priceCents, ...l.fields])).sort().join("\n");
-  return createHmac("sha256", secret).update(`${kind}\n${exp}\n${totalCents}\n${body}`).digest("hex");
+  return createHmac("sha256", secret).update(`${kind}\n${exp}\n${totalCents}\n${body}${weight ? `\nw${weight}` : ""}`).digest("hex");
 }

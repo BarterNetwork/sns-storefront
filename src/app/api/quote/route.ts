@@ -1,3 +1,4 @@
+import { orderWeight } from "@/lib/order-weight";
 import { NextRequest, NextResponse } from "next/server";
 import { loadCollections } from "@/lib/collections-server";
 import { getStyleDetail } from "@/lib/style-detail";
@@ -126,10 +127,11 @@ export async function POST(req: NextRequest) {
         sku: picked[0].sku,
         style_id: String(detail.style.styleID),
       };
+      const weight = await orderWeight(picked);
       const sig = signOrder("custom", exp, totalCents, [
         { sku: order.sku, qty: 1, priceCents: totalCents, fields: [order.title, order.brand, order.color, order.size, order.style_id] },
-      ]);
-      return NextResponse.json({ order, totalCents, exp, sig });
+      ], weight);
+      return NextResponse.json({ order: { ...order, weight }, totalCents, exp, sig });
     }
 
     const items: any[] = Array.isArray(body.items) ? body.items : [];
@@ -157,7 +159,8 @@ export async function POST(req: NextRequest) {
         ],
       });
     }
-    return NextResponse.json({ items: priced, totalCents, exp, sig: signOrder("cart", exp, totalCents, lines) });
+    const weight = await orderWeight(priced.map((i: any) => ({ sku: i.collection?.garmentSku ?? "", qty: i.qty, sizeName: i.sizeName })));
+    return NextResponse.json({ items: priced, totalCents, exp, weight, sig: signOrder("cart", exp, totalCents, lines, weight) });
   } catch (err: any) {
     console.error("quote error:", err);
     return NextResponse.json({ error: "Could not price your order. Please try again." }, { status: 500 });
