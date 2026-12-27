@@ -630,7 +630,7 @@ export default function DesignPage() {
 
   // ── Render ──
   return (
-    <div className="designer">
+    <div className={`designer tab-${mobileTab}`}>
 
       {/* Header */}
       <div className="header">
@@ -1200,6 +1200,11 @@ export default function DesignPage() {
           /* Square and as large as the screen allows, so the shirt and design area match */
           .canvas-wrap { height: auto; min-height: 0; }
           .canvas-stage { width: min(100vw, 56dvh) !important; height: min(100vw, 56dvh) !important; }
+          /* Upload needs little room, so the shirt grows into it (the photo's side margins may crop) */
+          .tab-upload .workspace { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+          .tab-upload .canvas-wrap { flex: 1; }
+          .tab-upload .canvas-stage { flex-shrink: 0; width: min(125vw, 100dvh - 270px) !important; height: min(125vw, 100dvh - 270px) !important; }
+          .tab-upload .mobile-panel { flex: 0 0 auto; }
           .header { padding: 0.5rem 1rem; }
           .header-actions { display: none; }
           .header-title { font-size: 0.85rem; }
