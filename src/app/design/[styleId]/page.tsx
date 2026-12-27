@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import { clearBackground } from "@/lib/remove-background";
 import { saveOrderArt } from "@/lib/order-art";
 import { useParams, useRouter } from "next/navigation";
 import { PRINT_PRICES } from "@/lib/pricing";
@@ -240,6 +241,8 @@ export default function DesignPage() {
   const [selectedObj,      setSelectedObj]      = useState<any>(null);
   const [canvasReady,      setCanvasReady]      = useState(false);
   const [removingBg,       setRemovingBg]       = useState(false);
+  const [bgNote,           setBgNote]           = useState("");
+  const [ownerRemovesBg,   setOwnerRemovesBg]   = useState(false);
   const [checkoutError,    setCheckoutError]    = useState("");
   const [printLocations,   setPrintLocations]   = useState({ Front: false, Back: false, "Left Sleeve": false, "Right Sleeve": false });
 
@@ -456,22 +459,34 @@ export default function DesignPage() {
   };
 
   const removeBg = async () => {
-    const obj = fabricRef.current?.getActiveObject();
-    if (!obj || obj.type !== "image") return;
+    const fc = fabricRef.current;
+    const obj = fc?.getActiveObject();
+    if (!obj || obj.type !== "image") { setBgNote("Tap your picture first, then press Remove background."); return; }
     setRemovingBg(true);
+    setBgNote("");
+    await new Promise((r) => setTimeout(r, 30)); // let "Removing…" appear
+    const failed = "We couldn't remove this background. Check the box below and we'll remove it before printing.";
     try {
-      const res  = await fetch("/api/remove-bg", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ imageBase64: obj.toDataURL({ format: "png" }) }) });
-      const data = await res.json();
-      if (data.error) { alert(data.error); return; }
-      import("fabric").then(({ fabric }) => {
-        fabric.Image.fromURL(data.image, (ni: any) => {
-          ni.set({ left: obj.left, top: obj.top, scaleX: obj.scaleX, scaleY: obj.scaleY });
-          fabricRef.current.remove(obj);
-          fabricRef.current.add(ni);
-          fabricRef.current.setActiveObject(ni);
-          fabricRef.current.renderAll();
-        });
+      const source = obj.getElement() as HTMLImageElement;
+      const canvas = document.createElement("canvas");
+      canvas.width = source.naturalWidth || source.width;
+      canvas.height = source.naturalHeight || source.height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(source, 0, 0);
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      if (!clearBackground(pixels.data, canvas.width, canvas.height)) { setBgNote(failed); return; }
+      ctx.putImageData(pixels, 0, 0);
+      const { fabric } = await import("fabric");
+      fabric.Image.fromURL(canvas.toDataURL("image/png"), (ni: any) => {
+        ni.set({ left: obj.left, top: obj.top, scaleX: obj.scaleX, scaleY: obj.scaleY, angle: obj.angle, originX: obj.originX, originY: obj.originY });
+        fc.remove(obj);
+        fc.add(ni);
+        fc.setActiveObject(ni);
+        fc.renderAll();
+        setBgNote("Background removed. If it doesn't look right, check the box below.");
       });
+    } catch {
+      setBgNote(failed);
     } finally { setRemovingBg(false); }
   };
 
@@ -550,6 +565,7 @@ export default function DesignPage() {
           styleId: style.styleID,
           color: activeColor.colorName,
           zones: printed,
+          removeBg: ownerRemovesBg,
           lines: sizes.map(s => ({ sku: s.sku, qty: sizeQtys[s.sku] ?? 0 })),
         },
       }),
@@ -795,6 +811,11 @@ export default function DesignPage() {
                   {removingBg ? "Removing…" : "✂ Remove background"}
                 </button>
               )}
+              {bgNote && <p className="m-hint">{bgNote}</p>}
+              <label className="bg-help">
+                <input type="checkbox" checked={ownerRemovesBg} onChange={(e) => setOwnerRemovesBg(e.target.checked)} />
+                Please remove the background for me before printing
+              </label>
               <p className="hint" style={{ marginTop: "1rem" }}>Tip: PNG files with transparent backgrounds work best.</p>
             </div>
           )}
@@ -954,6 +975,11 @@ export default function DesignPage() {
               <input type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "none" }} onChange={handleUpload} />
             </label>
             <button className="btn-outline" onClick={removeBg} disabled={removingBg}>{removingBg ? "Removing…" : "✂ Remove background"}</button>
+            {bgNote && <p className="m-hint">{bgNote}</p>}
+            <label className="bg-help">
+              <input type="checkbox" checked={ownerRemovesBg} onChange={(e) => setOwnerRemovesBg(e.target.checked)} />
+              Please remove the background for me before printing
+            </label>
             <p className="m-hint">Add a logo or photo, then drag it and pull a corner to resize.</p>
           </div>
         )}
@@ -1190,6 +1216,7 @@ export default function DesignPage() {
         .btn-danger { padding: 0.3rem 0.6rem; border: 1px solid #c87e7e44; background: transparent; color: #c87e7e; border-radius: 6px; font-size: 0.72rem; cursor: pointer; font-family: inherit; transition: all 0.15s; }
         .btn-danger:hover { background: #c87e7e18; }
         .m-delete { display: none; }
+        .bg-help { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 0.82rem; margin-top: 0.6rem; cursor: pointer; }
 
         .hint { font-size: 0.7rem; color: #555; margin: 0.35rem 0 0; }
         .err  { font-size: 0.72rem; color: #c87e7e; margin: 0.35rem 0 0; }
