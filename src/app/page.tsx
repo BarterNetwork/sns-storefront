@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import FeaturedDesigns from "@/components/FeaturedDesigns";
 import { useRouter } from "next/navigation";
 import ProductCard from "@/components/ProductCard";
 import CategoryNav from "@/components/CategoryNav";
@@ -208,8 +207,6 @@ function StorefrontInner() {
           <div className="header-tagline">Buy with Barter Bucks · Wear what you love</div>
         </div>
       </header>
-
-      <FeaturedDesigns />
 
       {/* Category nav */}
       <CategoryNav baseCategory={baseCategory} onBaseCategory={updateCategory} />
