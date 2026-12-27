@@ -307,6 +307,21 @@ export default function DesignPage() {
         preserveObjectStacking: true,
       });
       fabricRef.current = fc;
+
+      // The canvas is always 500x500 inside; on small screens only its on-screen size shrinks
+      const stage = mount.parentElement as HTMLElement;
+      const fit = () => {
+        const size = stage.clientWidth;
+        if (!size || fabricRef.current !== fc) return;
+        fc.setDimensions({ width: `${size}px`, height: `${size}px` }, { cssOnly: true });
+        fc.calcOffset();
+      };
+      fit();
+      new ResizeObserver(fit).observe(stage);
+      // Bigger corner handles for fingers
+      if (window.matchMedia("(pointer: coarse), (max-width: 960px)").matches) {
+        Object.assign(fabric.Object.prototype, { cornerSize: 13, touchCornerSize: 40, transparentCorners: false, cornerColor: "#e8c97e" });
+      }
       fc.on("selection:created", (e: any) => setSelectedObj(e.selected?.[0] ?? null));
       fc.on("selection:updated", (e: any) => setSelectedObj(e.selected?.[0] ?? null));
       fc.on("selection:cleared",  ()      => setSelectedObj(null));
@@ -407,8 +422,8 @@ export default function DesignPage() {
           const canvasW = fc.getWidth();
           const canvasH = fc.getHeight();
           // Scale to fill most of the canvas print area
-          const targetW = canvasW * 0.25;
-          const targetH = canvasH * 0.25;
+          const targetW = canvasW * (window.innerWidth <= 960 ? 0.4 : 0.25);
+          const targetH = canvasH * (window.innerWidth <= 960 ? 0.4 : 0.25);
           const imgW = img.width || 1;
           const imgH = img.height || 1;
           const scale = Math.min(targetW / imgW, targetH / imgH);
@@ -1189,8 +1204,9 @@ export default function DesignPage() {
           .workspace { display: block; flex-shrink: 0; }
           .left-panel { display: none; }
           .right-panel { display: none; }
-          .canvas-wrap { height: 42vh; min-height: 0; }
-          .canvas-stage { width: 100% !important; height: 100% !important; }
+          /* Square and as large as the screen allows, so the shirt and design area match */
+          .canvas-wrap { height: auto; min-height: 0; }
+          .canvas-stage { width: min(100vw, 56dvh) !important; height: min(100vw, 56dvh) !important; }
           .header { padding: 0.5rem 1rem; }
           .header-actions { display: none; }
           .header-title { font-size: 0.85rem; }
@@ -1208,9 +1224,9 @@ export default function DesignPage() {
           /* Mobile gallery */
           .m-selects { display: flex; flex-direction: column; gap: 0.4rem; padding: 0.5rem 0.4rem; border-bottom: 1px solid #1a1a1a; }
           .m-select { width: 100%; padding: 0.5rem 0.6rem; background: #111; border: 1px solid #2a2a2a; border-radius: 7px; color: #f0ede8; font-size: 0.82rem; font-family: inherit; outline: none; }
-          .m-design-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.4rem; padding: 0.4rem; }
-          .m-design-card { background: #111; border: 1px solid #222; border-radius: 8px; padding: 0.25rem; cursor: pointer; display: flex; flex-direction: column; align-items: center; }
-          .m-design-card img { width: 100%; height: 110px; object-fit: contain; border-radius: 5px; background: #1a1a1a; }
+          .m-design-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; padding: 0.4rem; }
+          .m-design-card { min-width: 0; background: #111; border: 1px solid #222; border-radius: 8px; padding: 0.25rem; cursor: pointer; display: flex; flex-direction: column; align-items: center; }
+          .m-design-card img { width: 100%; height: 90px; object-fit: contain; border-radius: 5px; background: #1a1a1a; }
           .m-tpl-preview { width: 100%; height: 90px; background: #1a1a1a; border-radius: 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0.25rem; overflow: hidden; }
           .m-design-name { font-size: 0.58rem; color: #888; margin: 0.2rem 0 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%; }
           .m-hint { color: #555; font-size: 0.8rem; padding: 1rem 0.75rem; }
