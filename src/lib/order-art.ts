@@ -45,23 +45,49 @@ async function preview(photo: string | null, art: string): Promise<string> {
  * sides holds each side's saved canvas (Fabric JSON). Returns the saved file links:
  * a preview and a transparent print file per side, plus any pictures the buyer uploaded.
  */
-export async function saveOrderArt(sides: Record<Side, any | null>, photos: Record<Side, string | null>): Promise<string[]> {
+export async function saveOrderArt(
+  sides: Record<Side, any | null>,
+  photos: Record<Side, string | null>,
+  sleeves: { label: "left-sleeve" | "right-sleeve"; file: File }[] = [],
+): Promise<string[]> {
   const { fabric } = await import("fabric");
   const links: string[] = [];
   const originals = new Set<string>();
+  const galleryArt = new Set<string>();
 
   for (const side of ["front", "back"] as Side[]) {
     const json = sides[side];
     if (!json?.objects?.length) continue;
     const canvas = new (fabric as any).StaticCanvas(document.createElement("canvas"), { width: 500, height: 500 });
     await new Promise<void>((done) => canvas.loadFromJSON(json, () => { canvas.renderAll(); done(); }));
-    const art = canvas.toDataURL({ format: "png", multiplier: 3 });
+    // Draw from the source pictures, not the on-screen cache, so large exports stay sharp
+    const objects = canvas.getObjects();
+    objects.forEach((o: any) => { o.objectCaching = false; });
+    const full = canvas.toDataURL({ format: "png", multiplier: 2 });
+
+    // The print file is cropped to the artwork, up to 4000px on its longest side
+    const boxes = objects.map((o: any) => o.getBoundingRect(true, true));
+    const left = Math.max(0, Math.min(...boxes.map((b: any) => b.left)));
+    const top = Math.max(0, Math.min(...boxes.map((b: any) => b.top)));
+    const width = Math.max(1, Math.min(500, Math.max(...boxes.map((b: any) => b.left + b.width))) - left);
+    const height = Math.max(1, Math.min(500, Math.max(...boxes.map((b: any) => b.top + b.height))) - top);
+    const print = canvas.toDataURL({ format: "png", left, top, width, height, multiplier: 4000 / Math.max(width, height) });
     canvas.dispose();
-    links.push(await upload(await preview(photos[side], art), `${side}-preview`));
-    links.push(await upload(art, `${side}-print`));
-    for (const o of json.objects) if (typeof o.src === "string" && o.src.startsWith("data:image/")) originals.add(o.src);
+
+    links.push(await upload(await preview(photos[side], full), `${side}-preview`));
+    links.push(await upload(print, `${side}-print`));
+    for (const o of json.objects) {
+      if (typeof o.src !== "string") continue;
+      (o.src.startsWith("data:image/") ? originals : galleryArt).add(o.src);
+    }
   }
 
   for (const src of originals) links.push(await upload(src, "upload"));
+  // Gallery art is also in our own gallery, so a failed copy does not block the order
+  for (const src of galleryArt) await upload(src, "upload").then((u) => links.push(u)).catch(() => {});
+  for (const s of sleeves) {
+    const url = URL.createObjectURL(s.file);
+    try { links.push(await upload(url, s.label)); } finally { URL.revokeObjectURL(url); }
+  }
   return links;
 }

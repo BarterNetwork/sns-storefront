@@ -233,6 +233,8 @@ export default function DesignPage() {
   const [canvasReady,      setCanvasReady]      = useState(false);
   const [removingBg,       setRemovingBg]       = useState(false);
   const [checkoutError,    setCheckoutError]    = useState("");
+  // Sleeves have no on-screen canvas: the buyer uploads the picture to print
+  const [sleeveFiles,      setSleeveFiles]      = useState<Record<string, File | null>>({});
   const [printLocations,   setPrintLocations]   = useState({ Front: true, Back: false, "Left Sleeve": false, "Right Sleeve": false });
 
 
@@ -501,13 +503,20 @@ export default function DesignPage() {
       if (printLocations[location] && !hasArt) { setCheckoutError(`Add your design to the ${side}, or untick ${location} under print locations.`); return; }
       if (!printLocations[location] && hasArt) { setCheckoutError(`You have a design on the ${side}. Tick ${location} under print locations, or remove it.`); return; }
     }
+    const sleeves: { label: "left-sleeve" | "right-sleeve"; file: File }[] = [];
+    for (const [location, label] of [["Left Sleeve", "left-sleeve"], ["Right Sleeve", "right-sleeve"]] as const) {
+      if (!printLocations[location]) continue;
+      const file = sleeveFiles[location];
+      if (!file) { setCheckoutError(`Upload the picture for the ${location.toLowerCase()}, or untick it.`); return; }
+      sleeves.push({ label, file });
+    }
     setCheckoutError("Saving your design…");
     let art: string[];
     try {
       art = await saveOrderArt(sides, {
         front: activeColor.frontImage || style.styleImage || null,
         back: activeColor.backImage || style.styleImage || null,
-      });
+      }, sleeves);
     } catch (e: any) {
       setCheckoutError(e?.message || "Could not save your design. Please try again.");
       return;
@@ -544,6 +553,17 @@ export default function DesignPage() {
   };
 
   // ── Derived pricing ──
+  const sleeveInputs = (["Left Sleeve", "Right Sleeve"] as const)
+    .filter(loc => printLocations[loc])
+    .map(loc => (
+      <label key={loc} style={{ display: "block", fontSize: "0.75rem", color: "#999", margin: "0.5rem 0" }}>
+        Picture for the {loc.toLowerCase()} (PNG, JPG or WebP)
+        <input type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "block", marginTop: 4, maxWidth: "100%" }}
+          onChange={e => setSleeveFiles(f => ({ ...f, [loc]: e.target.files?.[0] ?? null }))} />
+        {sleeveFiles[loc] && <span style={{ color: "#e8c97e" }}>{sleeveFiles[loc]!.name}</span>}
+      </label>
+    ));
+
   const sizes         = activeColor?.sizes ?? [];
   const printFee      = (Object.keys(printLocations) as (keyof typeof printLocations)[]).reduce((sum, k) => sum + (printLocations[k] ? PRINT_PRICES[k] : 0), 0);
   const garmentPrice  = sizes[0]?.piecePrice ?? null;
@@ -821,6 +841,7 @@ export default function DesignPage() {
                 <span className="zone-price">+${PRINT_PRICES[loc]}</span>
               </label>
             ))}
+            {sleeveInputs}
           </div>
 
           <div className="tool-section">
@@ -959,6 +980,7 @@ export default function DesignPage() {
                   <span>{loc}</span><span className="zone-price">+${PRINT_PRICES[loc]}</span>
                 </label>
               ))}
+              {sleeveInputs}
             </div>
           </div>
         )}
