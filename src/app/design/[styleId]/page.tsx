@@ -214,7 +214,7 @@ export default function DesignPage() {
   const [leftTab,          setLeftTab]          = useState<LeftTab>("gallery");
   const [galleryCategory,  setGalleryCategory]  = useState("All");
   const [fontCategory,     setFontCategory]     = useState("All");
-  const [mobileTab,        setMobileTab]        = useState<"gallery"|"text"|"colors"|"order">("gallery");
+  const [mobileTab,        setMobileTab]        = useState<"colors"|"gallery"|"text"|"areas"|"order">("colors");
 
   // ── DB designs ──
   const [dbDesigns,        setDbDesigns]        = useState<Record<string, Record<string, { id: string; name: string; url: string }[]>>>({});
@@ -827,7 +827,7 @@ export default function DesignPage() {
         <div className="panel right-panel">
 
           <div className="tool-section">
-            <p className="tool-label">Color — <span className="val">{activeColor?.colorName}</span></p>
+            <p className="tool-label">Shirt Color — <span className="val">{activeColor?.colorName}</span></p>
             <div className="swatch-grid">
               {colors.map(c => (
                 <button key={c.colorName} title={c.colorName}
@@ -920,6 +920,10 @@ export default function DesignPage() {
           })();
           return <>
             <div className="m-selects">
+              <label className="btn-gold" style={{ textAlign: "center", cursor: "pointer" }}>
+                Upload my own picture
+                <input type="file" accept="image/png,image/jpeg,image/webp" style={{ display: "none" }} onChange={handleUpload} />
+              </label>
               <select className="m-select" value={galleryCategory} onChange={e => { const v = e.target.value; setGalleryCategory(v); setGallerySubcat("All"); if (v && !v.startsWith("tpl-") && v !== "All") loadCategory(v); }}>
                 <option value="All">— Choose a Category —</option>
                 {dbCategories.length > 0 && <optgroup label="My Designs">{dbCategories.map(c => <option key={c} value={c}>{c}</option>)}</optgroup>}
@@ -976,7 +980,7 @@ export default function DesignPage() {
 
         {mobileTab === "colors" && (
           <div className="m-colors-panel">
-            <p className="tool-label" style={{padding:"0.75rem 0.75rem 0.25rem"}}>Color — <span className="val">{activeColor?.colorName}</span></p>
+            <p className="tool-label" style={{padding:"0.75rem 0.75rem 0.25rem"}}>Shirt Color — <span className="val">{activeColor?.colorName}</span></p>
             <div className="m-swatch-grid">
               {colors.map(c => (
                 <button key={c.colorName} title={c.colorName}
@@ -987,7 +991,13 @@ export default function DesignPage() {
                 </button>
               ))}
             </div>
-            <p className="tool-label" style={{padding:"0.75rem 0.75rem 0.25rem"}}>Print Locations</p>
+          </div>
+        )}
+
+        {mobileTab === "areas" && (
+          <div className="m-colors-panel">
+            <p className="tool-label" style={{padding:"0.75rem 0.75rem 0.25rem"}}>Where should we print?</p>
+            <p className="m-hint" style={{padding:"0 0.75rem 0.5rem"}}>Design the front and back with the buttons above the shirt. For a sleeve, tick it and upload the picture.</p>
             <div style={{padding:"0 0.75rem"}}>
               {(Object.keys(PRINT_PRICES) as (keyof typeof PRINT_PRICES)[]).map(loc => (
                 <label key={loc} className="zone-row">
@@ -1046,9 +1056,10 @@ export default function DesignPage() {
 
       <div className="mobile-tabbar">
         {([
-          { id: "gallery", label: "Gallery", icon: "🖼" },
+          { id: "colors",  label: "Shirt Color", icon: "●" },
+          { id: "gallery", label: "Designs", icon: "🖼" },
           { id: "text",    label: "Text",    icon: "T" },
-          { id: "colors",  label: "Colors",  icon: "●" },
+          { id: "areas",   label: "Sleeves/Back", icon: "👕" },
           { id: "order",   label: "Order",   icon: "✓" },
         ] as const).map(t => (
           <button key={t.id} className={`m-tab ${mobileTab === t.id ? "active" : ""}`} onClick={() => setMobileTab(t.id)}>
@@ -1199,7 +1210,8 @@ export default function DesignPage() {
 
         @media (max-width: 960px) {
           /* Full-height app shell */
-          .designer { height: 100dvh; overflow: hidden; }
+          /* Pinned to the visible screen so the bottom menu stays above the address bar */
+          .designer { position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100dvh; z-index: 100; overflow: hidden; }
           /* Workspace = canvas only */
           .workspace { display: block; flex-shrink: 0; }
           .left-panel { display: none; }
