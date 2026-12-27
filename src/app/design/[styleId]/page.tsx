@@ -413,7 +413,8 @@ export default function DesignPage() {
       const url = ev.target?.result as string;
       import("fabric").then(({ fabric }) => {
         fabric.Image.fromURL(url, (img: any) => {
-          if ((img.width || 0) > 200) img.scaleToWidth(200);
+          const start = window.innerWidth <= 960 ? 120 : 200;
+          if ((img.width || 0) > start) img.scaleToWidth(start);
           img.set({ left: 250, top: 200, originX: "center", originY: "center" });
           fabricRef.current.add(img);
           fabricRef.current.setActiveObject(img);
@@ -437,8 +438,8 @@ export default function DesignPage() {
           const canvasW = fc.getWidth();
           const canvasH = fc.getHeight();
           // Scale to fill most of the canvas print area
-          const targetW = canvasW * (window.innerWidth <= 960 ? 0.4 : 0.25);
-          const targetH = canvasH * (window.innerWidth <= 960 ? 0.4 : 0.25);
+          const targetW = canvasW * (window.innerWidth <= 960 ? 0.22 : 0.25);
+          const targetH = canvasH * (window.innerWidth <= 960 ? 0.22 : 0.25);
           const imgW = img.width || 1;
           const imgH = img.height || 1;
           const scale = Math.min(targetW / imgW, targetH / imgH);
@@ -809,7 +810,8 @@ export default function DesignPage() {
           </div>
 
           {/* Stage: bg img always mounted, Fabric mount always mounted — no conditionals here */}
-          <div className="canvas-stage">
+          <div className="stage-view">
+          <div className={`canvas-stage ${view.endsWith("sleeve") ? "shot-sleeve" : /_model_/.test((view === "back" ? activeColor?.backImage : activeColor?.frontImage) || "") ? "shot-model" : "shot-flat"}`}>
             <img ref={bgRef} alt="" className="canvas-bg" src="" style={{ opacity: 0 }} />
             {(view === "left-sleeve" || view === "right-sleeve") && (
               <div className="sleeve-bg" style={{ background: activeColor?.colorHex || colorNameToHex(activeColor?.colorName || "") }}>
@@ -817,6 +819,7 @@ export default function DesignPage() {
               </div>
             )}
             <div ref={mountRef} className="canvas-mount" />
+          </div>
           </div>
 
           {!canvasReady && <div className="canvas-spinner">Loading canvas…</div>}
@@ -1128,6 +1131,7 @@ export default function DesignPage() {
         .view-btn.active { border-color: #e8c97e; background: #e8c97e18; color: #e8c97e; }
         .canvas-stage { position: relative; width: 500px; height: 500px; }
         .canvas-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; transition: opacity 0.2s; }
+        .stage-view { display: contents; }
         .canvas-mount { position: absolute; inset: 0; }
         .sleeve-bg { position: absolute; inset: 12%; border-radius: 12px; border: 2px dashed #8888; display: flex; align-items: flex-end; justify-content: center; }
         .sleeve-bg span { margin-bottom: 0.5rem; padding: 0.2rem 0.6rem; border-radius: 999px; background: #000a; color: #fff; font-size: 0.72rem; }
@@ -1194,16 +1198,24 @@ export default function DesignPage() {
           /* Pinned to the visible screen so the bottom menu stays above the address bar */
           .designer { position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100dvh; z-index: 100; overflow: hidden; }
           /* Workspace = canvas only */
-          .workspace { display: block; flex-shrink: 0; }
+          .workspace { display: block; flex: 0 0 auto; }
           .left-panel { display: none; }
           .right-panel { display: none; }
-          /* Square and as large as the screen allows, so the shirt and design area match */
-          .canvas-wrap { height: auto; min-height: 0; }
-          .canvas-stage { width: min(100vw, 56dvh) !important; height: min(100vw, 56dvh) !important; }
-          /* Upload needs little room, so the shirt grows into it (the photo's side margins may crop) */
+          /* The shirt fills the screen width; the photo's margins (and a model's head and legs) crop */
+          .canvas-wrap { height: 50dvh; min-height: 0; }
+          /* Designing gets more room than picking a color */
+          .tab-text .canvas-wrap, .tab-gallery .canvas-wrap { height: 60dvh; }
+          .view-toggle { position: absolute; top: 0.4rem; left: 2.5vw; width: 95vw; }
+          .view-btn { flex: 1; padding: 0.4rem 0; white-space: nowrap; background: #0d0d0dcc; color: #ddd; }
+          .view-btn.active { background: #e8c97e; color: #0a0a0a; }
+          .stage-view { display: flex; align-items: center; justify-content: center; flex: 1; min-height: 0; width: 100%; overflow: hidden; container-type: size; }
+          .canvas-stage { flex-shrink: 0; }
+          .canvas-stage.shot-flat   { width: min(130cqw, 130cqh) !important; height: min(130cqw, 130cqh) !important; }
+          .canvas-stage.shot-model  { width: min(183cqw, 148cqh) !important; height: min(183cqw, 148cqh) !important; }
+          .canvas-stage.shot-sleeve { width: min(100cqw, 110cqh) !important; height: min(100cqw, 110cqh) !important; }
+          /* Upload needs little room, so the shirt grows into it */
           .tab-upload .workspace { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-          .tab-upload .canvas-wrap { flex: 1; }
-          .tab-upload .canvas-stage { flex-shrink: 0; width: min(125vw, 100dvh - 270px) !important; height: min(125vw, 100dvh - 270px) !important; }
+          .tab-upload .canvas-wrap { flex: 1; height: auto; }
           .tab-upload .mobile-panel { flex: 0 0 auto; }
           .header { padding: 0.5rem 1rem; }
           .header-actions { display: none; }
