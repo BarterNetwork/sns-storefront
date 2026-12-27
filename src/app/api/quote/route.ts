@@ -123,7 +123,7 @@ export async function POST(req: NextRequest) {
         brand: detail.style.brandName ?? "",
         color: color.colorName,
         // the print locations travel with the order so the printer sees what was paid for
-        size: `${picked.map((p) => `${p.sizeName}×${p.qty}`).join(", ")}${blank ? "" : ` (Print: ${zones.join(", ")})`}${c.removeBg === true ? " · REMOVE BACKGROUND BEFORE PRINTING" : ""}`,
+        size: `${picked.map((p) => `${p.sizeName}×${p.qty}`).join(", ")}${blank ? "" : ` (Print: ${zones.join(", ")})`}${c.removeBg === true ? " · REMOVE BACKGROUND BEFORE PRINTING" : ""}${c.rightsOk === true ? " · Art rights confirmed" : ""}`,
         sku: picked[0].sku,
         style_id: String(detail.style.styleID),
       };

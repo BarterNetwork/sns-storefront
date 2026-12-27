@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import SizeChart from "@/components/SizeChart";
 import { clearBackground } from "@/lib/remove-background";
 import { saveOrderArt } from "@/lib/order-art";
 import { useParams, useRouter } from "next/navigation";
@@ -242,6 +243,8 @@ export default function DesignPage() {
   const [canvasReady,      setCanvasReady]      = useState(false);
   const [removingBg,       setRemovingBg]       = useState(false);
   const [bgNote,           setBgNote]           = useState("");
+  const [lowRes,           setLowRes]           = useState(false);
+  const [rightsOk,         setRightsOk]         = useState(false);
   const originals = useRef(new Map<string, string>()); // cut-out picture → the picture it came from
   const [canUndoBg,        setCanUndoBg]        = useState(false);
   const [ownerRemovesBg,   setOwnerRemovesBg]   = useState(false);
@@ -325,6 +328,8 @@ export default function DesignPage() {
         setPrintLocations(p => ({ ...p, [location]: fc.getObjects().length > 0 }));
       };
       fc.on("object:added", syncPrint);
+      // The shirt is drawn at about 12 canvas units to the inch; under 150 dots per inch prints soft
+      fc.on("after:render", () => setLowRes(fc.getObjects().some((o: any) => o.type === "image" && o.scaleX * 150 > 12)));
       fc.on("object:removed", syncPrint);
 
       // The canvas is always 500x500 inside; on small screens only its on-screen size shrinks
@@ -568,6 +573,7 @@ export default function DesignPage() {
     const sides = { front: read("front"), back: read("back"), "left-sleeve": read("left-sleeve"), "right-sleeve": read("right-sleeve") };
     const printed = VIEWS.filter(v => sides[v.id]?.objects?.length).map(v => v.location);
     if (printed.length === 0) { setCheckoutError("Add a design, text or picture to the shirt first."); return; }
+    if (!rightsOk) { setCheckoutError("Check the box to confirm you may print this artwork."); return; }
     setCheckoutError("Saving your design…");
     let art: string[];
     try {
@@ -591,6 +597,7 @@ export default function DesignPage() {
           color: activeColor.colorName,
           zones: printed,
           removeBg: ownerRemovesBg,
+          rightsOk,
           lines: sizes.map(s => ({ sku: s.sku, qty: sizeQtys[s.sku] ?? 0 })),
         },
       }),
@@ -846,6 +853,9 @@ export default function DesignPage() {
 
         {/* Canvas area */}
         <div className="canvas-wrap">
+          {lowRes && (
+            <p className="low-res">⚠ This picture may print blurry at this size. Make it smaller or use a larger image.</p>
+          )}
           {selectedObj && (
             <button className="m-delete" onClick={deleteSelected}>✕ Delete</button>
           )}
@@ -899,6 +909,7 @@ export default function DesignPage() {
 
           <div className="tool-section">
             <p className="tool-label">Sizes &amp; Quantities</p>
+            <SizeChart styleId={styleId as string} />
             <div className="size-qty-table">
               {sizes.map(s => {
                 const oos = s.qtyTotal === 0;
@@ -936,6 +947,11 @@ export default function DesignPage() {
             <button type="button" className={`btn-outline bg-ask ${ownerRemovesBg ? "on" : ""}`} aria-pressed={ownerRemovesBg} onClick={() => setOwnerRemovesBg(v => !v)}>
               {ownerRemovesBg ? "✓ We'll remove the background before printing" : "Ask us to remove the background"}
             </button>
+            <p className="turnaround">Ready in 7–10 business days.</p>
+            <label className="bg-help">
+              <input type="checkbox" checked={rightsOk} onChange={(e) => { setRightsOk(e.target.checked); setCheckoutError(""); }} />
+              I own this artwork or have permission to print it
+            </label>
             <button className="btn-gold w-full" onClick={handleCheckout}>
               Checkout →
             </button>
@@ -1050,6 +1066,7 @@ export default function DesignPage() {
         {mobileTab === "order" && (
           <div className="m-order-panel">
             <p className="tool-label" style={{padding:"0.75rem 0.75rem 0.25rem"}}>Sizes &amp; Quantities</p>
+            <SizeChart styleId={styleId as string} />
             <div className="size-qty-table" style={{margin:"0 0.75rem 0.75rem"}}>
               {sizes.map(s => {
                 const oos = s.qtyTotal === 0;
@@ -1085,6 +1102,11 @@ export default function DesignPage() {
               <button type="button" className={`btn-outline bg-ask ${ownerRemovesBg ? "on" : ""}`} aria-pressed={ownerRemovesBg} onClick={() => setOwnerRemovesBg(v => !v)}>
                 {ownerRemovesBg ? "✓ We'll remove the background before printing" : "Ask us to remove the background"}
               </button>
+              <p className="turnaround">Ready in 7–10 business days.</p>
+              <label className="bg-help">
+                <input type="checkbox" checked={rightsOk} onChange={(e) => { setRightsOk(e.target.checked); setCheckoutError(""); }} />
+                I own this artwork or have permission to print it
+              </label>
               <button className="btn-gold w-full" onClick={handleCheckout}>
                 Checkout →
               </button>
@@ -1245,6 +1267,9 @@ export default function DesignPage() {
         .btn-danger { padding: 0.3rem 0.6rem; border: 1px solid #c87e7e44; background: transparent; color: #c87e7e; border-radius: 6px; font-size: 0.72rem; cursor: pointer; font-family: inherit; transition: all 0.15s; }
         .btn-danger:hover { background: #c87e7e18; }
         .m-delete { display: none; }
+        .turnaround { font-size: 0.82rem; color: #bbb; margin: 0.5rem 0 0; }
+        .bg-help { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 0.82rem; margin: 0.5rem 0; cursor: pointer; }
+        .low-res { position: absolute; left: 0.6rem; bottom: 0.6rem; max-width: 60%; z-index: 20; margin: 0; padding: 0.4rem 0.6rem; border-radius: 8px; background: #3a2a00; color: #ffd76a; font-size: 0.75rem; line-height: 1.3; pointer-events: none; }
         .bg-ask { width: 100%; margin: 0.5rem 0; }
         .bg-ask.on { background: #e8c97e; border-color: #e8c97e; color: #0a0a0a; font-weight: 700; }
 
