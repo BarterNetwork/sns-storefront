@@ -1,12 +1,12 @@
 // Saves what the buyer designed so the printer gets it with the order.
 type Side = "front" | "back" | "left-sleeve" | "right-sleeve";
 
-async function upload(dataUrl: string, label: string): Promise<string> {
+async function upload(dataUrl: string, label: string, design?: string): Promise<string> {
   const blob = await (await fetch(dataUrl)).blob();
   const ticket = await (await fetch("/api/order-art", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ type: blob.type, label }),
+    body: JSON.stringify({ type: blob.type, label, design }),
   })).json();
   if (ticket.error) throw new Error(ticket.error);
   const res = await fetch(ticket.signedUrl, { method: "PUT", headers: { "Content-Type": blob.type }, body: blob });
@@ -49,6 +49,7 @@ export async function saveOrderArt(
   sides: Record<Side, any | null>,
   photos: { front: string | null; back: string | null },
   shirtColor: string,
+  design?: { id: string; styleId: number; color: string },
 ): Promise<string[]> {
   const { fabric } = await import("fabric");
   const links: string[] = [];
@@ -75,16 +76,29 @@ export async function saveOrderArt(
     canvas.dispose();
 
     const photo = side === "front" || side === "back" ? photos[side] : null;
-    links.push(await upload(await preview(photo, full, photo ? "#fff" : shirtColor), `${side}-preview`));
-    links.push(await upload(print, `${side}-print`));
+    links.push(await upload(await preview(photo, full, photo ? "#fff" : shirtColor), `${side}-preview`, design?.id));
+    links.push(await upload(print, `${side}-print`, design?.id));
     for (const o of json.objects) {
       if (typeof o.src !== "string") continue;
       (o.src.startsWith("data:image/") ? originals : galleryArt).add(o.src);
     }
   }
 
-  for (const src of originals) links.push(await upload(src, "upload"));
+  const saved = new Map<string, string>(); // picture in the browser → saved copy
+  for (const src of originals) {
+    const url = await upload(src, "upload", design?.id);
+    saved.set(src, url);
+    links.push(url);
+  }
   // Gallery art is also in our own gallery, so a failed copy does not block the order
-  for (const src of galleryArt) await upload(src, "upload").then((u) => links.push(u)).catch(() => {});
+  for (const src of galleryArt) await upload(src, "upload", design?.id).then((u) => links.push(u)).catch(() => {});
+  if (design) {
+    // Saved for reorders and group orders; pictures are stored as links, not inline
+    const slim = Object.fromEntries(Object.entries(sides).map(([side, json]: [string, any]) => [side, json && {
+      ...json,
+      objects: json.objects.map((o: any) => saved.has(o.src) ? { ...o, src: saved.get(o.src), crossOrigin: "anonymous" } : o),
+    }]));
+    await fetch("/api/designs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...design, sides: slim }) }).catch(() => {});
+  }
   return links;
 }

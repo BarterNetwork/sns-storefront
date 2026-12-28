@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useCart } from "@/context/CartContext";
 import { cartTotal } from "@/lib/cart";
+import { customDiscountCents } from "@/lib/discount";
 import DesignMockup from "@/components/DesignMockup";
 
 const BN_CHECKOUT_URL = "https://barternetworkokc.com/api/checkout/tshirt-depot";
@@ -13,7 +14,9 @@ export default function CartDrawer() {
   const [checking, setChecking] = useState(false);
   const [err, setErr] = useState("");
 
-  const total = cartTotal(items);
+  const subtotal = cartTotal(items);
+  const discount = customDiscountCents(Math.round(subtotal * 100)) / 100;
+  const total = subtotal - discount;
 
   const handleCheckout = async () => {
     setErr("");
@@ -96,7 +99,7 @@ export default function CartDrawer() {
             </div>
 
             <div className="total-row">
-              <span>Total</span>
+              <span>Total{discount > 0 ? ` (after $${discount} off)` : ""}</span>
               <span className="total-amount">${total.toFixed(2)} BB</span>
             </div>
 

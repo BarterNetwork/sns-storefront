@@ -20,7 +20,9 @@ export async function POST(req: NextRequest) {
     await db.storage.createBucket(BUCKET, { public: true, fileSizeLimit: 20 * 1024 * 1024, allowedMimeTypes: Object.keys(TYPES) });
   }
 
-  const file = `${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}-${body.label}.${ext}`;
+  // Files from one design share a folder, so the order can be linked back to it
+  const folder = /^[0-9a-f-]{36}$/.test(String(body.design)) ? `${body.design}/` : "";
+  const file = `${new Date().toISOString().slice(0, 10)}/${folder}${crypto.randomUUID()}-${body.label}.${ext}`;
   const { data, error } = await db.storage.from(BUCKET).createSignedUploadUrl(file);
   if (error) return NextResponse.json({ error: "Could not save your artwork. Please try again." }, { status: 500 });
 

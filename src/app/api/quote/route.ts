@@ -1,4 +1,5 @@
 import { orderWeight } from "@/lib/order-weight";
+import { customDiscountCents } from "@/lib/discount";
 import { NextRequest, NextResponse } from "next/server";
 import { loadCollections } from "@/lib/collections-server";
 import { getStyleDetail } from "@/lib/style-detail";
@@ -118,12 +119,15 @@ export async function POST(req: NextRequest) {
       }
       if (totalCents <= 0) return bad("Please enter a quantity for at least one size.");
 
+      const discount = blank ? 0 : customDiscountCents(totalCents);
+      totalCents -= discount;
+
       const order = {
         title: `${detail.style.title || detail.style.styleName}${blank ? "" : " — Custom Design"}`,
         brand: detail.style.brandName ?? "",
         color: color.colorName,
         // the print locations travel with the order so the printer sees what was paid for
-        size: `${picked.map((p) => `${p.sizeName}×${p.qty}`).join(", ")}${blank ? "" : ` (Print: ${zones.join(", ")})`}${c.removeBg === true ? " · REMOVE BACKGROUND BEFORE PRINTING" : ""}${c.rightsOk === true ? " · Art rights confirmed" : ""}`,
+        size: `${picked.map((p) => `${p.sizeName}×${p.qty}`).join(", ")}${blank ? "" : ` (Print: ${zones.join(", ")})`}${c.removeBg === true ? " · REMOVE BACKGROUND BEFORE PRINTING" : ""}${c.rightsOk === true ? " · Art rights confirmed" : ""}${discount ? ` · $${discount / 100} off applied` : ""}${/^[0-9a-f]{6}$/.test(c.group) ? ` · Group ${c.group}` : ""}`,
         sku: picked[0].sku,
         style_id: String(detail.style.styleID),
       };

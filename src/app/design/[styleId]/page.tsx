@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import { customDiscountCents } from "@/lib/discount";
 import SizeChart from "@/components/SizeChart";
 import { clearBackground } from "@/lib/remove-background";
 import { saveOrderArt } from "@/lib/order-art";
@@ -245,6 +246,9 @@ export default function DesignPage() {
   const [bgNote,           setBgNote]           = useState("");
   const [lowRes,           setLowRes]           = useState(false);
   const [rightsOk,         setRightsOk]         = useState(false);
+  const [groupLink,        setGroupLink]        = useState("");
+  const [isGroup,          setIsGroup]          = useState(false);
+  const groupCode = useRef("");
   const originals = useRef(new Map<string, string>()); // cut-out picture → the picture it came from
   const [canUndoBg,        setCanUndoBg]        = useState(false);
   const [ownerRemovesBg,   setOwnerRemovesBg]   = useState(false);
@@ -359,6 +363,31 @@ export default function DesignPage() {
       initedRef.current = false;
     };
   }, [loading]);
+
+  // ── Open a saved design (reorder or group order) ──
+  useEffect(() => {
+    if (!canvasReady || !colors.length) return;
+    const query = new URLSearchParams(window.location.search);
+    const id = query.get("reorder");
+    if (!id) return;
+    if (query.has("group")) { setIsGroup(true); groupCode.current = id.slice(0, 6); }
+    fetch(`/api/designs?id=${id}`)
+      .then(r => r.json())
+      .then(d => {
+        const fc = fabricRef.current;
+        if (d.error || !fc) return setCheckoutError("Could not open that saved design.");
+        setActiveColor(colors.find(c => c.colorName === d.color) ?? colors[0]);
+        VIEWS.forEach(v => { canvasStates.current[v.id] = d.sides[v.id] ? JSON.stringify(d.sides[v.id]) : ""; });
+        setPrintLocations(p => {
+          const next = { ...p };
+          VIEWS.forEach(v => { next[v.location] = !!d.sides[v.id]?.objects?.length; });
+          return next;
+        });
+        const current = canvasStates.current[viewRef.current];
+        if (current) fc.loadFromJSON(current, () => fc.renderAll());
+      })
+      .catch(() => setCheckoutError("Could not open that saved design."));
+  }, [canvasReady, colors]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Update background image ──
   useEffect(() => {
@@ -581,7 +610,7 @@ export default function DesignPage() {
       art = await saveOrderArt(sides, {
         front: activeColor.frontImage || style.styleImage || null,
         back: activeColor.backImage || style.styleImage || null,
-      }, hex);
+      }, hex, { id: crypto.randomUUID(), styleId: Number(style.styleID), color: activeColor.colorName });
     } catch (e: any) {
       setCheckoutError(e?.message || "Could not save your design. Please try again.");
       return;
@@ -598,6 +627,7 @@ export default function DesignPage() {
           zones: printed,
           removeBg: ownerRemovesBg,
           rightsOk,
+          group: groupCode.current || undefined,
           lines: sizes.map(s => ({ sku: s.sku, qty: sizeQtys[s.sku] ?? 0 })),
         },
       }),
@@ -619,6 +649,33 @@ export default function DesignPage() {
     window.location.href = `${base}/checkout/apparel?${params}`;
   };
 
+  // Saves the design and gives a link where each person picks a size and pays their own
+  const makeGroupLink = async () => {
+    const fc = fabricRef.current;
+    if (!fc || !style || !activeColor) return;
+    fc.discardActiveObject();
+    fc.renderAll();
+    canvasStates.current[view] = JSON.stringify(fc.toJSON());
+    const read = (side: View) => canvasStates.current[side] ? JSON.parse(canvasStates.current[side]) : null;
+    const sides = { front: read("front"), back: read("back"), "left-sleeve": read("left-sleeve"), "right-sleeve": read("right-sleeve") };
+    if (!VIEWS.some(v => sides[v.id]?.objects?.length)) return setCheckoutError("Add a design to the shirt first.");
+    if (!rightsOk) return setCheckoutError("Check the box to confirm you may print this artwork.");
+    setCheckoutError("Making your link…");
+    const id = crypto.randomUUID();
+    try {
+      await saveOrderArt(sides, {
+        front: activeColor.frontImage || style.styleImage || null,
+        back: activeColor.backImage || style.styleImage || null,
+      }, activeColor.colorHex || colorNameToHex(activeColor.colorName), { id, styleId: Number(style.styleID), color: activeColor.colorName });
+      const saved = await fetch(`/api/designs?id=${id}`);
+      if (!saved.ok) throw new Error();
+      setGroupLink(`${window.location.origin}/reorder/${id}?group=1`);
+      setCheckoutError("");
+    } catch {
+      setCheckoutError("Could not make the link. Please try again.");
+    }
+  };
+
   // ── Derived pricing ──
   const sizes         = activeColor?.sizes ?? [];
   const printFee      = (Object.keys(printLocations) as (keyof typeof printLocations)[]).reduce((sum, k) => sum + (printLocations[k] ? PRINT_PRICES[k] : 0), 0);
@@ -626,7 +683,7 @@ export default function DesignPage() {
   const pricePerPiece = garmentPrice != null ? garmentPrice + printFee : null;
   const totalQty      = sizes.reduce((sum, s) => sum + (sizeQtys[s.sku] ?? 0), 0);
   const orderTotal    = sizes.reduce((sum, s) => { const q = sizeQtys[s.sku] ?? 0; return q > 0 ? sum + (s.piecePrice + printFee) * q : sum; }, 0);
-  const rebate        = orderTotal > 0 ? Math.floor(orderTotal / 200) * 50 : 0;
+  const discount      = customDiscountCents(Math.round(orderTotal * 100)) / 100;
   const filteredFonts = fontCategory === "All" ? FONTS : FONTS.filter(f => f.category === fontCategory);
 
   // Sanmar CDN swatch URLs return a placeholder with HTTP 200 — skip them.
@@ -937,9 +994,9 @@ export default function DesignPage() {
                   <div key={k} className="brow"><span>{k} print</span><span>+${PRINT_PRICES[k]}.00</span></div>
                 ))}
                 <div className="brow total"><span>Per piece</span><span>${pricePerPiece.toFixed(2)}</span></div>
-                <div className="brow total"><span>Total ({totalQty} pcs)</span><span>${orderTotal.toFixed(2)}</span></div>
+                {discount > 0 && <div className="brow"><span>$50 off every $200</span><span>−${discount.toFixed(2)}</span></div>}
+                <div className="brow total"><span>Total ({totalQty} pcs)</span><span>${(orderTotal - discount).toFixed(2)}</span></div>
               </div>
-              {rebate > 0 && <div className="rebate-badge">🎉 Earn <strong>{rebate} BB</strong> on this order!</div>}
             </div>
           )}
 
@@ -956,6 +1013,18 @@ export default function DesignPage() {
             <button className="btn-gold w-full" onClick={handleCheckout}>
               Checkout →
             </button>
+            {isGroup ? (
+              <p className="turnaround">Group order: pick your own size and pay for your shirt.</p>
+            ) : (
+              <button type="button" className="btn-outline bg-ask" onClick={makeGroupLink}>Make a group order link</button>
+            )}
+            {groupLink && (
+              <div className="turnaround">
+                Send this link. Each person picks a size and pays their own.
+                <input readOnly value={groupLink} onFocus={(e) => e.target.select()} aria-label="Group order link" className="group-link" />
+                <button type="button" className="btn-outline bg-ask" onClick={() => navigator.clipboard?.writeText(groupLink)}>Copy link</button>
+              </div>
+            )}
             {checkoutError && <p className="err">{checkoutError}</p>}
           </div>
 
@@ -1093,9 +1162,9 @@ export default function DesignPage() {
                     <div key={k} className="brow"><span>{k} print</span><span>+${PRINT_PRICES[k]}.00</span></div>
                   ))}
                   <div className="brow total"><span>Per piece</span><span>${pricePerPiece.toFixed(2)}</span></div>
-                  <div className="brow total"><span>Total ({totalQty} pcs)</span><span>${orderTotal.toFixed(2)}</span></div>
+                  {discount > 0 && <div className="brow"><span>$50 off every $200</span><span>−${discount.toFixed(2)}</span></div>}
+                  <div className="brow total"><span>Total ({totalQty} pcs)</span><span>${(orderTotal - discount).toFixed(2)}</span></div>
                 </div>
-                {rebate > 0 && <div className="rebate-badge">🎉 Earn <strong>{rebate} BB</strong> on this order!</div>}
               </div>
             )}
 
@@ -1112,6 +1181,18 @@ export default function DesignPage() {
               <button className="btn-gold w-full" onClick={handleCheckout}>
                 Checkout →
               </button>
+              {isGroup ? (
+                <p className="turnaround">Group order: pick your own size and pay for your shirt.</p>
+              ) : (
+                <button type="button" className="btn-outline bg-ask" onClick={makeGroupLink}>Make a group order link</button>
+              )}
+              {groupLink && (
+                <div className="turnaround">
+                  Send this link. Each person picks a size and pays their own.
+                  <input readOnly value={groupLink} onFocus={(e) => e.target.select()} aria-label="Group order link" className="group-link" />
+                  <button type="button" className="btn-outline bg-ask" onClick={() => navigator.clipboard?.writeText(groupLink)}>Copy link</button>
+                </div>
+              )}
               {checkoutError && <p className="err">{checkoutError}</p>}
             </div>
           </div>
@@ -1269,6 +1350,7 @@ export default function DesignPage() {
         .btn-danger { padding: 0.3rem 0.6rem; border: 1px solid #c87e7e44; background: transparent; color: #c87e7e; border-radius: 6px; font-size: 0.72rem; cursor: pointer; font-family: inherit; transition: all 0.15s; }
         .btn-danger:hover { background: #c87e7e18; }
         .m-delete { display: none; }
+        .group-link { width: 100%; margin-top: 0.4rem; padding: 0.45rem; border-radius: 6px; border: 1px solid #333; background: #111; color: #ddd; font-size: 0.75rem; }
         .turnaround { font-size: 0.82rem; color: #bbb; margin: 0.5rem 0 0; }
         .bg-help { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 0.82rem; margin: 0.5rem 0; cursor: pointer; }
         .low-res { position: absolute; left: 0.6rem; bottom: 0.6rem; max-width: 60%; z-index: 20; margin: 0; padding: 0.4rem 0.6rem; border-radius: 8px; background: #3a2a00; color: #ffd76a; font-size: 0.75rem; line-height: 1.3; pointer-events: none; }
