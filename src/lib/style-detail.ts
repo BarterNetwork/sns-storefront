@@ -1,3 +1,4 @@
+import { isBlockedBrand } from "@/lib/blocked-brands";
 import { supabase } from "@/lib/supabase";
 import { applyMarkup } from "@/lib/pricing";
 
@@ -41,7 +42,7 @@ export async function getStyleDetail(styleId: number): Promise<{ style: any; col
     .eq("styleID", styleId)
     .single();
 
-  if (styleErr || !style) return null;
+  if (styleErr || !style || isBlockedBrand(style.brandName)) return null;
 
   style.title     = cleanTitle(style.title)     ?? style.title;
   style.styleName = cleanTitle(style.styleName) ?? style.styleName;

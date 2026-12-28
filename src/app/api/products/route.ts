@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { applyMarkup, MARKUP } from "@/lib/pricing";
+import { BLOCKED_BRANDS } from "@/lib/blocked-brands";
 
 /**
  * GET /api/products
@@ -105,7 +106,8 @@ export async function GET(req: NextRequest) {
 
     let query = supabase
       .from("style_summary")
-      .select("*", { count: "exact" });
+      .select("*", { count: "exact" })
+      .not("brand_name", "in", `(${BLOCKED_BRANDS.map((b) => `"${b}"`).join(",")})`);
 
     if (baseCategory) {
       const cats = baseCategory.split(",").map(c => c.trim()).filter(Boolean);

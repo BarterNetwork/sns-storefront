@@ -109,6 +109,9 @@ async function fetchAll(table, select) {
   return results;
 }
 
+// Brands we can't order stay out of the feed too
+const BLOCKED = JSON.parse(readFileSync(new URL("../src/lib/blocked-brands.json", import.meta.url), "utf8")).map((b) => b.toLowerCase());
+
 async function main() {
   console.log("Fetching data...");
 
@@ -131,7 +134,7 @@ async function main() {
 
   for (const v of variants) {
     const s = styleMap[v.style_id];
-    if (!s || !v.min_price) { skipped++; continue; }
+    if (!s || !v.min_price || BLOCKED.includes(String(s.brandName).toLowerCase())) { skipped++; continue; }
 
     const rawImage = v.color_front_image || s.styleImage || null;
     const image = proxyImage(rawImage);
