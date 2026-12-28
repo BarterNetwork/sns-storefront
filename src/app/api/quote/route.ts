@@ -1,5 +1,7 @@
 import { orderWeight } from "@/lib/order-weight";
 import { customDiscountCents } from "@/lib/discount";
+
+const TSHIRT_DEPOT_USER_ID = "5cddc0c8-609e-4471-a7c3-09618c2a7e9b";
 import { NextRequest, NextResponse } from "next/server";
 import { loadCollections } from "@/lib/collections-server";
 import { getStyleDetail } from "@/lib/style-detail";
@@ -48,6 +50,8 @@ async function priceCollectionItem(item: any) {
   const fee = printFeeFor(product) + sleeves.reduce((sum, side) => sum + sleeveFee(side), 0);
 
   return {
+    // Only T-shirt Depot's own designs earn the $50 discount
+    depot: collection.user_id === TSHIRT_DEPOT_USER_ID,
     priceCents: Math.round((size.piecePrice + fee) * 100),
     brandName: detail.style.brandName ?? "",
     styleName: detail.style.styleName ?? "",
@@ -144,6 +148,7 @@ export async function POST(req: NextRequest) {
     const priced: any[] = [];
     const lines: SignedLine[] = [];
     let totalCents = 0;
+    let depotCents = 0;
     for (const item of items) {
       const qty = toQty(item.qty);
       if (item.shotGlass) return bad("Shot glasses are not available right now. Remove them from your cart to check out.");
@@ -151,6 +156,8 @@ export async function POST(req: NextRequest) {
       if (!qty || !p) return bad(`"${item.title}" is no longer available. Remove it from your cart and add it again.`);
       const next = { ...item, ...p, qty, price: p.priceCents / 100 };
       delete next.priceCents;
+      delete next.depot;
+      if (p.depot) depotCents += p.priceCents * qty;
       priced.push(next);
       totalCents += p.priceCents * qty;
       lines.push({
@@ -164,7 +171,8 @@ export async function POST(req: NextRequest) {
       });
     }
     const weight = await orderWeight(priced.map((i: any) => ({ sku: i.collection?.garmentSku ?? "", qty: i.qty, sizeName: i.sizeName })));
-    return NextResponse.json({ items: priced, totalCents, exp, weight, sig: signOrder("cart", exp, totalCents, lines, weight) });
+    const discount = customDiscountCents(depotCents);
+    return NextResponse.json({ items: priced, totalCents, exp, weight, discount, sig: signOrder("cart", exp, totalCents, lines, weight, discount) });
   } catch (err: any) {
     console.error("quote error:", err);
     return NextResponse.json({ error: "Could not price your order. Please try again." }, { status: 500 });

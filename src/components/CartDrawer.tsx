@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useCart } from "@/context/CartContext";
 import { cartTotal } from "@/lib/cart";
-import { customDiscountCents } from "@/lib/discount";
 import DesignMockup from "@/components/DesignMockup";
 
 const BN_CHECKOUT_URL = "https://barternetworkokc.com/api/checkout/tshirt-depot";
@@ -14,9 +13,7 @@ export default function CartDrawer() {
   const [checking, setChecking] = useState(false);
   const [err, setErr] = useState("");
 
-  const subtotal = cartTotal(items);
-  const discount = customDiscountCents(Math.round(subtotal * 100)) / 100;
-  const total = subtotal - discount;
+  const total = cartTotal(items);
 
   const handleCheckout = async () => {
     setErr("");
@@ -31,7 +28,7 @@ export default function CartDrawer() {
       const res = await fetch(BN_CHECKOUT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items: priced.items, quote: { exp: priced.exp, sig: priced.sig, weight: priced.weight } }),
+        body: JSON.stringify({ items: priced.items, quote: { exp: priced.exp, sig: priced.sig, weight: priced.weight, discount: priced.discount } }),
       });
       const json = await res.json();
       if (!res.ok || json.error) throw new Error(json.error || "Checkout failed.");
@@ -99,7 +96,7 @@ export default function CartDrawer() {
             </div>
 
             <div className="total-row">
-              <span>Total{discount > 0 ? ` (after $${discount} off)` : ""}</span>
+              <span>Total{total >= 200 ? " (T-shirt Depot discount applied at checkout)" : ""}</span>
               <span className="total-amount">${total.toFixed(2)} BB</span>
             </div>
 
