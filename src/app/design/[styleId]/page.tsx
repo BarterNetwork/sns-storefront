@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import { turnaroundText } from "@/lib/blocked-brands";
 import { customDiscountCents } from "@/lib/discount";
 import SizeChart from "@/components/SizeChart";
 import { clearBackground } from "@/lib/remove-background";
@@ -1004,7 +1005,7 @@ export default function DesignPage() {
             <button type="button" className={`btn-outline bg-ask ${ownerRemovesBg ? "on" : ""}`} aria-pressed={ownerRemovesBg} onClick={() => setOwnerRemovesBg(v => !v)}>
               {ownerRemovesBg ? "✓ We'll remove the background before printing" : "Ask us to remove the background"}
             </button>
-            <p className="turnaround">Ready in 7–10 business days.</p>
+            <p className="turnaround">{turnaroundText(style?.brandName)}</p>
             <p className="turnaround">Your design is free with your order. If you cancel after we send a proof, a $20 design fee is kept from your refund. Approved proofs are not refundable unless we made a mistake.</p>
             <label className="bg-help">
               <input type="checkbox" checked={rightsOk} onChange={(e) => { setRightsOk(e.target.checked); setCheckoutError(""); }} />
@@ -1172,7 +1173,7 @@ export default function DesignPage() {
               <button type="button" className={`btn-outline bg-ask ${ownerRemovesBg ? "on" : ""}`} aria-pressed={ownerRemovesBg} onClick={() => setOwnerRemovesBg(v => !v)}>
                 {ownerRemovesBg ? "✓ We'll remove the background before printing" : "Ask us to remove the background"}
               </button>
-              <p className="turnaround">Ready in 7–10 business days.</p>
+              <p className="turnaround">{turnaroundText(style?.brandName)}</p>
               <p className="turnaround">Your design is free with your order. If you cancel after we send a proof, a $20 design fee is kept from your refund. Approved proofs are not refundable unless we made a mistake.</p>
               <label className="bg-help">
                 <input type="checkbox" checked={rightsOk} onChange={(e) => { setRightsOk(e.target.checked); setCheckoutError(""); }} />

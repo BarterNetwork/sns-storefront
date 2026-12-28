@@ -2,6 +2,7 @@
 import SizeChart from "@/components/SizeChart";
 
 import { useEffect, useState } from "react";
+import { turnaroundText } from "@/lib/blocked-brands";
 import { useParams } from "next/navigation";
 import InquiryModal from "@/components/InquiryModal";
 
@@ -323,7 +324,7 @@ export default function ProductDetailPage() {
             return (
               <div className="section">
                 <p className="section-label">Sizes &amp; Quantities</p>
-                <p style={{ fontSize: "0.82rem", color: "#bbb", margin: "0 0 0.4rem" }}>Ready in 7–10 business days.</p>
+                <p style={{ fontSize: "0.82rem", color: "#bbb", margin: "0 0 0.4rem" }}>{turnaroundText(style.brandName)}</p>
                 <SizeChart styleId={styleId as string} />
                 <div className="size-qty-table">
                   {activeColor.sizes.map(s => {
